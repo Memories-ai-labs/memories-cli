@@ -47,6 +47,16 @@ test('runCli resolves config for embeddings and chat commands', async () => {
     () => runCli(['chat', '--model', 'gemini-2.5-flash', '--prompt', 'hello'], { env: {} }),
     (error) => error.code === 'config_error',
   );
+
+  await assert.rejects(
+    () => runCli(['social', 'metadata', '--video-id', 'abc'], { env: {} }),
+    (error) => error.code === 'config_error',
+  );
+
+  await assert.rejects(
+    () => runCli(['scraper', 'comments', '--video-id', 'abc'], { env: {} }),
+    (error) => error.code === 'config_error',
+  );
 });
 
 test('importing the cli module does not auto-execute', () => {

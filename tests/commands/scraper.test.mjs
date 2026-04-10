@@ -33,3 +33,33 @@ test('runScraper normalizes root-array and root-object payloads into result.item
   assert.equal(objectResult.result.items.length, 1);
   assert.equal(objectResult.result.page.nextPageToken, 'page-2');
 });
+
+test('runScraper includes supported flags in the request query string', async () => {
+  const rootArray = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'scraper', 'root-array.json'), 'utf8'));
+
+  await runScraper({
+    args: ['comments', '--video-id', 'abc', '--page-token', 'page-2'],
+    config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+    fetchImpl: async (url) => {
+      assert.equal(url, 'https://example.com/v2/scraper/comments?video_id=abc&page_token=page-2');
+      return new Response(JSON.stringify(rootArray), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+});
+
+test('runScraper rejects unsupported payload roots with a stable CliError', async () => {
+  await assert.rejects(
+    () => runScraper({
+      args: ['comments', '--video-id', 'abc'],
+      config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+      fetchImpl: async () => new Response('null', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    }),
+    (error) => error.code === 'api_error' && error.message === 'Unsupported scraper payload for comments',
+  );
+});
