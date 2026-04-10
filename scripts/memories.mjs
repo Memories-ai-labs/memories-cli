@@ -4,15 +4,26 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { CliError, formatError } from './lib/errors.mjs';
+import { resolveConfig } from './lib/config.mjs';
+import { runApiRequest } from './lib/commands/api-request.mjs';
+import { runUpload } from './lib/commands/upload.mjs';
+import { runTranscribe } from './lib/commands/transcribe.mjs';
 
-export async function runCli(argv, { env = process.env } = {}) {
-  const [command] = argv;
+export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {}) {
+  const config = resolveConfig({ env });
+  const [command, subcommand, ...rest] = argv;
 
-  if (!command) {
-    throw new CliError('unsupported', 'Missing command');
+  if (command === 'upload') {
+    return runUpload({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl });
+  }
+  if (command === 'transcribe') {
+    return runTranscribe({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl, sleep });
+  }
+  if (command === 'api' && subcommand === 'request') {
+    return runApiRequest({ args: rest, config, fetchImpl });
   }
 
-  throw new CliError('unsupported', `Unsupported command: ${command}`);
+  throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());
 }
 
 const entryPath = process.argv[1] ? path.resolve(process.argv[1]) : null;
