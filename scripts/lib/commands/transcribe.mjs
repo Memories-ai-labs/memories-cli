@@ -27,6 +27,9 @@ export async function runTranscribe({ args, config, fetchImpl, sleep }) {
   if (mode === 'submit') {
     const videoIdIndex = args.indexOf('--video-id');
     const videoId = videoIdIndex === -1 ? null : args[videoIdIndex + 1];
+    if (!videoId) {
+      throw new CliError('validation_error', 'Missing required --video-id');
+    }
     const response = await memoriesRequest({
       config,
       method: 'POST',
@@ -42,6 +45,10 @@ export async function runTranscribe({ args, config, fetchImpl, sleep }) {
       result: normalizeResult(response.body),
       raw: response.body,
     };
+  }
+
+  if (mode !== 'status' && mode !== 'wait') {
+    throw new CliError('validation_error', 'Usage: memories transcribe <submit|status|wait> ...');
   }
 
   const taskIdIndex = args.indexOf('--task-id');

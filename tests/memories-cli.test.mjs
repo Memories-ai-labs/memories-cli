@@ -30,6 +30,13 @@ test('runCli reports unsupported commands before config validation', async () =>
   );
 });
 
+test('runCli still resolves config for supported top-level commands', async () => {
+  await assert.rejects(
+    () => runCli(['upload', '--video-url', 'https://example.com/demo.mp4'], { env: {} }),
+    (error) => error.code === 'config_error',
+  );
+});
+
 test('importing the cli module does not auto-execute', () => {
   const result = spawnSync(
     process.execPath,

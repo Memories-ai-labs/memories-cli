@@ -17,6 +17,26 @@ test('runTranscribe submit returns a stable task contract', async () => {
   assert.equal(result.result.status, 'queued');
 });
 
+test('runTranscribe submit requires --video-id', async () => {
+  await assert.rejects(
+    () => runTranscribe({
+      args: ['submit'],
+      config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000, pollIntervalMs: 1 },
+    }),
+    (error) => error.code === 'validation_error',
+  );
+});
+
+test('runTranscribe rejects unsupported modes', async () => {
+  await assert.rejects(
+    () => runTranscribe({
+      args: ['nope', '--task-id', 'task-1'],
+      config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000, pollIntervalMs: 1 },
+    }),
+    (error) => error.code === 'validation_error',
+  );
+});
+
 test('runTranscribe wait polls until completion', async () => {
   let calls = 0;
   const result = await runTranscribe({

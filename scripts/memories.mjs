@@ -10,8 +10,18 @@ import { runUpload } from './lib/commands/upload.mjs';
 import { runTranscribe } from './lib/commands/transcribe.mjs';
 
 export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {}) {
-  const config = resolveConfig({ env });
   const [command, subcommand, ...rest] = argv;
+
+  if (!command) {
+    throw new CliError('unsupported', 'Unsupported command:');
+  }
+
+  const isSupportedCommand = command === 'upload' || command === 'transcribe' || (command === 'api' && subcommand === 'request');
+  if (!isSupportedCommand) {
+    throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());
+  }
+
+  const config = resolveConfig({ env });
 
   if (command === 'upload') {
     return runUpload({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl });
