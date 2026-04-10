@@ -18,3 +18,21 @@ test('runApiRequest returns the stable raw request result envelope', async () =>
   assert.equal(result.result.status, 200);
   assert.equal(result.result.body.status, 'ok');
 });
+
+test('runApiRequest normalizes request paths that omit the leading slash', async () => {
+  let seenUrl = null;
+  const result = await runApiRequest({
+    args: ['GET', 'health'],
+    config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+    fetchImpl: async (url) => {
+      seenUrl = url;
+      return new Response(JSON.stringify({ status: 'ok' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+
+  assert.equal(seenUrl, 'https://example.com/v2/health');
+  assert.equal(result.request.path, '/health');
+});

@@ -40,3 +40,67 @@ test('memoriesRequest writes binary responses to disk only when outputPath is pr
   assert.equal(result.outputPath, '/tmp/demo.bin');
   assert.deepEqual(writes, [{ filePath: '/tmp/demo.bin', size: 3 }]);
 });
+
+test('memoriesRequest aborts hung requests using config timeoutMs', async () => {
+  await assert.rejects(
+    () =>
+      memoriesRequest({
+        config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 5 },
+        path: '/health',
+        fetchImpl: async (url, init) =>
+          new Promise((resolve, reject) => {
+            assert.ok(init.signal);
+            init.signal.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'));
+            });
+          }),
+      }),
+    (error) => {
+      assert.equal(error.code, 'request_timeout');
+      assert.equal(error.details.timeoutMs, 5);
+      return true;
+    },
+  );
+});
+
+test('memoriesRequest converts malformed json bodies into a stable cli error', async () => {
+  await assert.rejects(
+    () =>
+      memoriesRequest({
+        config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+        path: '/health',
+        fetchImpl: async () =>
+          new Response('{', {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      }),
+    (error) => {
+      assert.equal(error.code, 'api_error');
+      assert.equal(error.details.status, 200);
+      assert.equal(error.details.phase, 'parse_json');
+      return true;
+    },
+  );
+});
+
+test('memoriesRequest converts empty json bodies into a stable cli error', async () => {
+  await assert.rejects(
+    () =>
+      memoriesRequest({
+        config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+        path: '/health',
+        fetchImpl: async () =>
+          new Response('', {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      }),
+    (error) => {
+      assert.equal(error.code, 'api_error');
+      assert.equal(error.details.status, 200);
+      assert.equal(error.details.phase, 'parse_json');
+      return true;
+    },
+  );
+});

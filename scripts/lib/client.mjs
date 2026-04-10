@@ -10,6 +10,27 @@ function pickBaseUrl(config, family) {
   return config.baseUrl;
 }
 
+function createTimeoutSignal(timeoutMs) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  return { signal: controller.signal, cancel: () => clearTimeout(timeoutId) };
+}
+
+async function readJsonBody(response) {
+  try {
+    return await response.json();
+  } catch {
+    throw new CliError('api_error', `Invalid JSON response for status ${response.status}`, {
+      retryable: false,
+      details: {
+        status: response.status,
+        contentType: response.headers.get('content-type') ?? '',
+        phase: 'parse_json',
+      },
+    });
+  }
+}
+
 export async function memoriesRequest({
   config,
   family = 'video-intelligence',
@@ -26,20 +47,36 @@ export async function memoriesRequest({
     Authorization: `Bearer ${config.apiKey}`,
     ...headers,
   };
+  const { signal, cancel } = createTimeoutSignal(config.timeoutMs);
 
   if (json !== undefined) {
     requestHeaders['Content-Type'] = 'application/json';
   }
 
-  const response = await fetchImpl(url, {
-    method,
-    headers: requestHeaders,
-    body: json === undefined ? undefined : JSON.stringify(json),
-  });
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method,
+      headers: requestHeaders,
+      body: json === undefined ? undefined : JSON.stringify(json),
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted) {
+      throw new CliError('request_timeout', `Request timed out after ${config.timeoutMs}ms`, {
+        retryable: true,
+        details: { timeoutMs: config.timeoutMs },
+      });
+    }
+
+    throw error;
+  } finally {
+    cancel();
+  }
 
   const contentType = response.headers.get('content-type') ?? '';
   if (!response.ok) {
-    const body = contentType.includes('json') ? await response.json() : await response.text();
+    const body = contentType.includes('json') ? await readJsonBody(response) : await response.text();
     throw new CliError('api_error', `Request failed with status ${response.status}`, {
       retryable: response.status >= 500,
       details: { status: response.status, body },
@@ -59,6 +96,6 @@ export async function memoriesRequest({
   return {
     status: response.status,
     headers: Object.fromEntries(response.headers),
-    body: await response.json(),
+    body: await readJsonBody(response),
   };
 }
