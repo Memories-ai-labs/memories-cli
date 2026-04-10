@@ -18,7 +18,12 @@ export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {})
     throw new CliError('unsupported', 'Unsupported command:');
   }
 
-  const isSupportedCommand = command === 'upload' || command === 'transcribe' || (command === 'api' && subcommand === 'request');
+  const isSupportedCommand =
+    command === 'upload' ||
+    command === 'transcribe' ||
+    command === 'embeddings' ||
+    command === 'chat' ||
+    (command === 'api' && subcommand === 'request');
   if (!isSupportedCommand) {
     throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());
   }

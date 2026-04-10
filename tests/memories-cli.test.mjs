@@ -37,6 +37,18 @@ test('runCli still resolves config for supported top-level commands', async () =
   );
 });
 
+test('runCli resolves config for embeddings and chat commands', async () => {
+  await assert.rejects(
+    () => runCli(['embeddings', 'text', '--text', 'hello world'], { env: {} }),
+    (error) => error.code === 'config_error',
+  );
+
+  await assert.rejects(
+    () => runCli(['chat', '--model', 'gemini-2.5-flash', '--prompt', 'hello'], { env: {} }),
+    (error) => error.code === 'config_error',
+  );
+});
+
 test('importing the cli module does not auto-execute', () => {
   const result = spawnSync(
     process.execPath,
