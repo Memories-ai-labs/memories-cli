@@ -1,11 +1,20 @@
 import { CliError } from '../errors.mjs';
 import { memoriesRequest } from '../client.mjs';
 
+function readRequiredValue(args, flag) {
+  const index = args.indexOf(flag);
+  const value = index === -1 ? null : args[index + 1];
+
+  if (!value || value.startsWith('--')) {
+    return null;
+  }
+
+  return value;
+}
+
 export async function runChat({ args, config, fetchImpl }) {
-  const modelIndex = args.indexOf('--model');
-  const promptIndex = args.indexOf('--prompt');
-  const model = modelIndex === -1 ? null : args[modelIndex + 1];
-  const prompt = promptIndex === -1 ? null : args[promptIndex + 1];
+  const model = readRequiredValue(args, '--model');
+  const prompt = readRequiredValue(args, '--prompt');
 
   if (!model || !prompt) {
     throw new CliError('validation_error', 'Usage: memories chat --model <MODEL> --prompt <TEXT>');

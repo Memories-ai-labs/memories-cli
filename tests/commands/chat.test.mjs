@@ -29,3 +29,28 @@ test('runChat uses the model gateway and returns a stable chat contract', async 
   assert.equal(result.result.outputText, 'summary');
   assert.equal(result.result.finishReason, 'stop');
 });
+
+test('runChat rejects missing and flag-shaped model or prompt values', async () => {
+  for (const args of [
+    ['--prompt', 'Summarize this meeting'],
+    ['--model', 'gemini-2.5-flash'],
+    ['--model', '--prompt', 'Summarize this meeting'],
+    ['--model', 'gemini-2.5-flash', '--prompt', '--json'],
+  ]) {
+    await assert.rejects(
+      () => runChat({
+        args,
+        config: {
+          apiKey: 'test-key',
+          baseUrl: 'https://example.com/v2',
+          modelGatewayBaseUrl: 'https://gateway.example/v2',
+          timeoutMs: 1000,
+        },
+        fetchImpl: async () => {
+          throw new Error('fetch should not be called');
+        },
+      }),
+      (error) => error.code === 'validation_error',
+    );
+  }
+});

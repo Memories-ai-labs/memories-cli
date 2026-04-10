@@ -1,19 +1,36 @@
 import { CliError } from '../errors.mjs';
 import { memoriesRequest } from '../client.mjs';
 
-export async function runEmbeddings({ args, config, fetchImpl }) {
-  const [kind] = args;
-  if (!['text', 'image', 'video'].includes(kind)) {
-    throw new CliError('validation_error', 'Usage: memories embeddings <text|image|video> ...');
+function readRequiredValue(args, flag, usage) {
+  const index = args.indexOf(flag);
+  const value = index === -1 ? null : args[index + 1];
+
+  if (!value || value.startsWith('--')) {
+    throw new CliError('validation_error', usage);
   }
 
-  const textIndex = args.indexOf('--text');
-  const inputText = textIndex === -1 ? null : args[textIndex + 1];
+  return value;
+}
+
+export async function runEmbeddings({ args, config, fetchImpl }) {
+  const [kind] = args;
+  const usage = 'Usage: memories embeddings <text|image|video> ...';
+  if (!['text', 'image', 'video'].includes(kind)) {
+    throw new CliError('validation_error', usage);
+  }
+
+  const json =
+    kind === 'text'
+      ? { text: readRequiredValue(args, '--text', usage) }
+      : kind === 'image'
+        ? { image_url: readRequiredValue(args, '--image-url', usage) }
+        : { video_url: readRequiredValue(args, '--video-url', usage) };
+
   const response = await memoriesRequest({
     config,
     method: 'POST',
     path: `/embeddings/${kind}`,
-    json: kind === 'text' ? { text: inputText } : {},
+    json,
     fetchImpl,
   });
 
