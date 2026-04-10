@@ -29,7 +29,7 @@ npm test --prefix tools/memories-cli
 - `memories chat --model <MODEL> --prompt <TEXT>`
 - `memories social <kind> ...`
 - `memories scraper <kind> ...`
-- `memories api request <METHOD> <PATH>`
+- `memories api request <METHOD> <PATH> [--output <FILE>]`
 
 ## Error Contract
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { pathToFileURL } from 'node:url';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { CliError, formatError } from './lib/errors.mjs';
 import { resolveConfig } from './lib/config.mjs';
@@ -11,6 +12,38 @@ import { runEmbeddings } from './lib/commands/embeddings.mjs';
 import { runChat } from './lib/commands/chat.mjs';
 import { runSocial } from './lib/commands/social.mjs';
 import { runScraper } from './lib/commands/scraper.mjs';
+
+function parseOutputFlag(args) {
+  const outputIndex = args.indexOf('--output');
+  if (outputIndex === -1) {
+    return { args, outputPath: undefined };
+  }
+
+  const outputPath = args[outputIndex + 1];
+  if (!outputPath || outputPath.startsWith('--')) {
+    throw new CliError('validation_error', 'Usage: memories api request <METHOD> <PATH> [--output <FILE>]');
+  }
+
+  return {
+    outputPath,
+    args: args.filter((_, index) => index !== outputIndex && index !== outputIndex + 1),
+  };
+}
+
+function isDirectExecution(runtimeProcess = globalThis.process) {
+  const entryPath = runtimeProcess.argv[1];
+  if (!entryPath) {
+    return false;
+  }
+
+  try {
+    const modulePath = fs.realpathSync.native(new URL(import.meta.url));
+    const resolvedEntryPath = fs.realpathSync.native(path.resolve(entryPath));
+    return resolvedEntryPath === modulePath;
+  } catch {
+    return false;
+  }
+}
 
 export async function runCli(argv, { env = globalThis.process.env, fetchImpl, sleep } = {}) {
   const [command, subcommand, ...rest] = argv;
@@ -40,7 +73,8 @@ export async function runCli(argv, { env = globalThis.process.env, fetchImpl, sl
     return runTranscribe({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl, sleep });
   }
   if (command === 'api' && subcommand === 'request') {
-    return runApiRequest({ args: rest, config, fetchImpl });
+    const { args, outputPath } = parseOutputFlag(rest);
+    return runApiRequest({ args, config, fetchImpl, outputPath });
   }
 
   if (command === 'embeddings') {
@@ -59,20 +93,7 @@ export async function runCli(argv, { env = globalThis.process.env, fetchImpl, sl
   throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());
 }
 
-function resolveEntrypointProcess(runtimeProcess = globalThis.process) {
-  const entrypointUrl = runtimeProcess.argv[1] ? pathToFileURL(runtimeProcess.argv[1]).href : null;
-
-  if (entrypointUrl === import.meta.url) {
-    return runtimeProcess;
-  }
-
-  return {
-    ...runtimeProcess,
-    argv: [runtimeProcess.argv[0], ''],
-  };
-}
-
-const process = resolveEntrypointProcess();
+const process = isDirectExecution() ? globalThis.process : { ...globalThis.process, argv: [globalThis.process.argv[0], ''] };
 
 if (process.argv[1] && import.meta.url.endsWith('/memories.mjs')) {
   runCli(process.argv.slice(2))
