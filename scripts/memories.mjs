@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
 import { CliError, formatError } from './lib/errors.mjs';
 import { resolveConfig } from './lib/config.mjs';
@@ -13,7 +12,7 @@ import { runChat } from './lib/commands/chat.mjs';
 import { runSocial } from './lib/commands/social.mjs';
 import { runScraper } from './lib/commands/scraper.mjs';
 
-export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {}) {
+export async function runCli(argv, { env = globalThis.process.env, fetchImpl, sleep } = {}) {
   const [command, subcommand, ...rest] = argv;
 
   if (!command) {
@@ -60,12 +59,28 @@ export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {})
   throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());
 }
 
-const entryPath = process.argv[1] ? path.resolve(process.argv[1]) : null;
-const modulePath = fileURLToPath(import.meta.url);
+function resolveEntrypointProcess(runtimeProcess = globalThis.process) {
+  const entrypointUrl = runtimeProcess.argv[1] ? pathToFileURL(runtimeProcess.argv[1]).href : null;
 
-if (entryPath && modulePath === entryPath) {
-  runCli(process.argv.slice(2)).catch((error) => {
-    process.stderr.write(`${JSON.stringify(formatError(error))}\n`);
-    process.exit(1);
-  });
+  if (entrypointUrl === import.meta.url) {
+    return runtimeProcess;
+  }
+
+  return {
+    ...runtimeProcess,
+    argv: [runtimeProcess.argv[0], ''],
+  };
+}
+
+const process = resolveEntrypointProcess();
+
+if (process.argv[1] && import.meta.url.endsWith('/memories.mjs')) {
+  runCli(process.argv.slice(2))
+    .then((result) => {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    })
+    .catch((error) => {
+      process.stderr.write(`${JSON.stringify(formatError(error), null, 2)}\n`);
+      process.exit(1);
+    });
 }
