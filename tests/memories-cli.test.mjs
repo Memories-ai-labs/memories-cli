@@ -4,8 +4,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+
+import { runCli } from '../scripts/memories.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const cliPath = path.join(__dirname, '..', 'scripts', 'memories.mjs');
@@ -159,4 +161,71 @@ test('cli forwards api request --output for binary responses via bin-style path'
   assert.equal(payload.task, 'api_request');
   assert.equal(payload.result.outputPath, outputPath);
   assert.deepEqual([...bytes], [1, 2, 3]);
+});
+
+test('runCli loads local config file fallback when env is unset', async () => {
+  const result = await runCli(['upload', '--video-url', 'https://example.com/demo.mp4'], {
+    env: {},
+    homedir: () => '/tmp/memories-home',
+    readFile: async (filePath) => {
+      assert.equal(filePath, '/tmp/memories-home/.openclaw/memories/config.json');
+      return JSON.stringify({
+        apiKey: 'file-key',
+        baseUrl: 'https://file.example/v2',
+      });
+    },
+    fetchImpl: async (url, init) => {
+      assert.equal(url, 'https://file.example/v2/upload');
+      assert.equal(init.headers.Authorization, 'Bearer file-key');
+      return new Response(JSON.stringify({ upload_id: 'upload-1', video_id: 'video-1', status: 'queued' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.result.uploadId, 'upload-1');
+});
+
+test('cli executable loads local config file fallback from ~/.openclaw/memories/config.json', async (t) => {
+  const { binPath } = await withBinSymlink(t);
+  const homeDir = await mkdtemp(path.join(os.tmpdir(), 'memories-cli-home-'));
+  const configDir = path.join(homeDir, '.openclaw', 'memories');
+  await mkdir(configDir, { recursive: true });
+  const baseUrl = await createJsonServer(t, async (request, response) => {
+    if (request.method !== 'POST' || request.url !== '/upload') {
+      response.writeHead(404, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ error: 'not_found' }));
+      return;
+    }
+
+    let body = '';
+    for await (const chunk of request) {
+      body += chunk;
+    }
+
+    assert.deepEqual(JSON.parse(body), { video_url: 'https://example.com/from-config.mp4' });
+
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ upload_id: 'upload-2', video_id: 'video-2', status: 'queued' }));
+  });
+  await writeFile(path.join(configDir, 'config.json'), JSON.stringify({ apiKey: 'file-key', baseUrl }));
+  t.after(async () => {
+    await rm(homeDir, { recursive: true, force: true });
+  });
+
+  const result = await runProcess(process.execPath, [binPath, 'upload', '--video-url', 'https://example.com/from-config.mp4'], {
+    env: {
+      ...process.env,
+      HOME: homeDir,
+    },
+  });
+
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, '');
+
+  const payload = JSON.parse(result.stdout.trim());
+  assert.equal(payload.ok, true);
+  assert.equal(payload.result.uploadId, 'upload-2');
 });

@@ -1,4 +1,10 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
 import { CliError } from './errors.mjs';
+
+const LOCAL_CONFIG_PATH = ['.openclaw', 'memories', 'config.json'];
 
 function parsePositiveNumber(value, name) {
   const parsed = Number(value);
@@ -40,4 +46,29 @@ export function resolveConfig({ flags = {}, env = process.env, fileConfig = {} }
     timeoutMs,
     pollIntervalMs,
   };
+}
+
+export async function loadLocalConfig({ homedir = os.homedir, readFile = fs.readFile } = {}) {
+  const filePath = path.join(homedir(), ...LOCAL_CONFIG_PATH);
+
+  try {
+    const content = await readFile(filePath, 'utf8');
+    const parsed = JSON.parse(content);
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new CliError('config_error', `Invalid config file at ${filePath}`);
+    }
+
+    return parsed;
+  } catch (error) {
+    if (error?.code === 'ENOENT') {
+      return {};
+    }
+    if (error instanceof SyntaxError) {
+      throw new CliError('config_error', `Invalid JSON in config file at ${filePath}`, {
+        details: { filePath },
+      });
+    }
+    throw error;
+  }
 }

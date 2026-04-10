@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { CliError, formatError } from './lib/errors.mjs';
-import { resolveConfig } from './lib/config.mjs';
+import { loadLocalConfig, resolveConfig } from './lib/config.mjs';
 import { runApiRequest } from './lib/commands/api-request.mjs';
 import { runUpload } from './lib/commands/upload.mjs';
 import { runTranscribe } from './lib/commands/transcribe.mjs';
@@ -45,7 +45,7 @@ function isDirectExecution(runtimeProcess = globalThis.process) {
   }
 }
 
-export async function runCli(argv, { env = globalThis.process.env, fetchImpl, sleep } = {}) {
+export async function runCli(argv, { env = globalThis.process.env, fetchImpl, sleep, fileConfig, homedir, readFile } = {}) {
   const [command, subcommand, ...rest] = argv;
 
   if (!command) {
@@ -64,7 +64,8 @@ export async function runCli(argv, { env = globalThis.process.env, fetchImpl, sl
     throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());
   }
 
-  const config = resolveConfig({ env });
+  const resolvedFileConfig = fileConfig ?? await loadLocalConfig({ homedir, readFile });
+  const config = resolveConfig({ env, fileConfig: resolvedFileConfig });
 
   if (command === 'upload') {
     return runUpload({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl });

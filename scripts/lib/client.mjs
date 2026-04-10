@@ -16,6 +16,16 @@ function createTimeoutSignal(timeoutMs) {
   return { signal: controller.signal, cancel: () => clearTimeout(timeoutId) };
 }
 
+function mapErrorCode(status) {
+  if (status === 401 || status === 403) {
+    return 'auth_error';
+  }
+  if (status === 404) {
+    return 'not_found';
+  }
+  return 'api_error';
+}
+
 async function readJsonBody(response) {
   try {
     return await response.json();
@@ -63,7 +73,7 @@ export async function memoriesRequest({
     });
   } catch (error) {
     if (signal.aborted) {
-      throw new CliError('request_timeout', `Request timed out after ${config.timeoutMs}ms`, {
+      throw new CliError('timeout', `Request timed out after ${config.timeoutMs}ms`, {
         retryable: true,
         details: { timeoutMs: config.timeoutMs },
       });
@@ -77,7 +87,7 @@ export async function memoriesRequest({
   const contentType = response.headers.get('content-type') ?? '';
   if (!response.ok) {
     const body = contentType.includes('json') ? await readJsonBody(response) : await response.text();
-    throw new CliError('api_error', `Request failed with status ${response.status}`, {
+    throw new CliError(mapErrorCode(response.status), `Request failed with status ${response.status}`, {
       retryable: response.status >= 500,
       details: { status: response.status, body },
     });

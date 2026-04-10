@@ -5,6 +5,7 @@ import { waitForTask } from '../async.mjs';
 function normalizeStatus(body) {
   const status = body.status ?? 'queued';
   if (status === 'success') return 'completed';
+  if (status === 'processing' || status === 'in_progress') return 'running';
   return status;
 }
 

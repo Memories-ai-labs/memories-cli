@@ -56,8 +56,70 @@ test('memoriesRequest aborts hung requests using config timeoutMs', async () => 
           }),
       }),
     (error) => {
-      assert.equal(error.code, 'request_timeout');
+      assert.equal(error.code, 'timeout');
       assert.equal(error.details.timeoutMs, 5);
+      return true;
+    },
+  );
+});
+
+test('memoriesRequest maps 401 and 403 responses to auth_error', async () => {
+  for (const status of [401, 403]) {
+    await assert.rejects(
+      () =>
+        memoriesRequest({
+          config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+          path: '/protected',
+          fetchImpl: async () =>
+            new Response(JSON.stringify({ error: 'forbidden' }), {
+              status,
+              headers: { 'content-type': 'application/json' },
+            }),
+        }),
+      (error) => {
+        assert.equal(error.code, 'auth_error');
+        assert.equal(error.details.status, status);
+        return true;
+      },
+    );
+  }
+});
+
+test('memoriesRequest maps 404 responses to not_found', async () => {
+  await assert.rejects(
+    () =>
+      memoriesRequest({
+        config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+        path: '/missing',
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ error: 'missing' }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          }),
+      }),
+    (error) => {
+      assert.equal(error.code, 'not_found');
+      assert.equal(error.details.status, 404);
+      return true;
+    },
+  );
+});
+
+test('memoriesRequest preserves api_error for non-auth non-404 failures', async () => {
+  await assert.rejects(
+    () =>
+      memoriesRequest({
+        config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+        path: '/boom',
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ error: 'boom' }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          }),
+      }),
+    (error) => {
+      assert.equal(error.code, 'api_error');
+      assert.equal(error.details.status, 500);
       return true;
     },
   );

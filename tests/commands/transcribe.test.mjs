@@ -60,3 +60,20 @@ test('runTranscribe wait polls until completion', async () => {
   assert.equal(result.result.status, 'completed');
   assert.equal(result.result.output.text, 'hello');
 });
+
+test('runTranscribe normalizes processing variants to running', async () => {
+  for (const upstreamStatus of ['processing', 'in_progress']) {
+    const result = await runTranscribe({
+      args: ['status', '--task-id', 'task-1'],
+      config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000, pollIntervalMs: 1 },
+      fetchImpl: async () => new Response(JSON.stringify({ task_id: 'task-1', status: upstreamStatus }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    });
+
+    assert.equal(result.result.taskId, 'task-1');
+    assert.equal(result.result.status, 'running');
+    assert.equal(result.result.completed, false);
+  }
+});
