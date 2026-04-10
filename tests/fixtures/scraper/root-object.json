@@ -1,0 +1,6 @@
+{
+  "items": [
+    { "id": "c1", "text": "first" }
+  ],
+  "next_page_token": "page-2"
+}

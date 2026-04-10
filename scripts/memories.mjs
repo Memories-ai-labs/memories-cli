@@ -10,6 +10,8 @@ import { runUpload } from './lib/commands/upload.mjs';
 import { runTranscribe } from './lib/commands/transcribe.mjs';
 import { runEmbeddings } from './lib/commands/embeddings.mjs';
 import { runChat } from './lib/commands/chat.mjs';
+import { runSocial } from './lib/commands/social.mjs';
+import { runScraper } from './lib/commands/scraper.mjs';
 
 export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {}) {
   const [command, subcommand, ...rest] = argv;
@@ -23,6 +25,8 @@ export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {})
     command === 'transcribe' ||
     command === 'embeddings' ||
     command === 'chat' ||
+    command === 'social' ||
+    command === 'scraper' ||
     (command === 'api' && subcommand === 'request');
   if (!isSupportedCommand) {
     throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());
@@ -45,6 +49,12 @@ export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {})
   }
   if (command === 'chat') {
     return runChat({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl });
+  }
+  if (command === 'social') {
+    return runSocial({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl });
+  }
+  if (command === 'scraper') {
+    return runScraper({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl });
   }
 
   throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());

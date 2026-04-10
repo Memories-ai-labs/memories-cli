@@ -1,0 +1,7 @@
+{
+  "platform": "youtube",
+  "data": [
+    { "text": "hello", "start": 0 },
+    { "text": "world", "start": 1 }
+  ]
+}
