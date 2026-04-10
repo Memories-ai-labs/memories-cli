@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
-import { resolveConfig } from './lib/config.mjs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { CliError, formatError } from './lib/errors.mjs';
 
 export async function runCli(argv, { env = process.env } = {}) {
-  resolveConfig({ env });
   const [command] = argv;
 
   if (!command) {
@@ -14,7 +15,10 @@ export async function runCli(argv, { env = process.env } = {}) {
   throw new CliError('unsupported', `Unsupported command: ${command}`);
 }
 
-if (process.argv[1] && import.meta.url.endsWith('/memories.mjs')) {
+const entryPath = process.argv[1] ? path.resolve(process.argv[1]) : null;
+const modulePath = fileURLToPath(import.meta.url);
+
+if (entryPath && modulePath === entryPath) {
   runCli(process.argv.slice(2)).catch((error) => {
     process.stderr.write(`${JSON.stringify(formatError(error))}\n`);
     process.exit(1);

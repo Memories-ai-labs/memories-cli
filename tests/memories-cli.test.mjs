@@ -4,6 +4,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { runCli } from '../scripts/memories.mjs';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const cliPath = path.join(__dirname, '..', 'scripts', 'memories.mjs');
 
@@ -19,4 +21,30 @@ test('cli prints structured json errors to stderr for invalid commands', () => {
   const error = JSON.parse(result.stderr.trim());
   assert.equal(error.ok, false);
   assert.equal(error.error.code, 'unsupported');
+});
+
+test('runCli reports unsupported commands before config validation', async () => {
+  await assert.rejects(
+    () => runCli(['nope'], { env: {} }),
+    (error) => error.code === 'unsupported',
+  );
+});
+
+test('importing the cli module does not auto-execute', () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import ${JSON.stringify(cliPath)};`,
+    ],
+    {
+      encoding: 'utf8',
+      env: {},
+    },
+  );
+
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '');
 });

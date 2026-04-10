@@ -40,3 +40,37 @@ test('resolveConfig throws a config_error when the api key is missing', () => {
     /MEMORIES_API_KEY|api key/i,
   );
 });
+
+test('resolveConfig throws a config_error for invalid numeric env values', () => {
+  assert.throws(
+    () => resolveConfig({
+      env: {
+        MEMORIES_API_KEY: 'env-key',
+        MEMORIES_TIMEOUT_MS: 'abc',
+      },
+    }),
+    /timeout|config_error/i,
+  );
+
+  assert.throws(
+    () => resolveConfig({
+      env: {
+        MEMORIES_API_KEY: 'env-key',
+        MEMORIES_POLL_INTERVAL_MS: '0',
+      },
+    }),
+    /poll|config_error/i,
+  );
+});
+
+test('resolveConfig throws a config_error for invalid numeric flag values', () => {
+  assert.throws(
+    () => resolveConfig({
+      flags: {
+        apiKey: 'flag-key',
+        timeoutMs: -1,
+      },
+    }),
+    /timeout|config_error/i,
+  );
+});
