@@ -1,0 +1,11 @@
+{
+  "name": "@openclaw/memories-cli",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "bin": {
+    "memories": "./scripts/memories.mjs"
+  }
+}
