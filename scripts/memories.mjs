@@ -8,6 +8,8 @@ import { resolveConfig } from './lib/config.mjs';
 import { runApiRequest } from './lib/commands/api-request.mjs';
 import { runUpload } from './lib/commands/upload.mjs';
 import { runTranscribe } from './lib/commands/transcribe.mjs';
+import { runEmbeddings } from './lib/commands/embeddings.mjs';
+import { runChat } from './lib/commands/chat.mjs';
 
 export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {}) {
   const [command, subcommand, ...rest] = argv;
@@ -31,6 +33,13 @@ export async function runCli(argv, { env = process.env, fetchImpl, sleep } = {})
   }
   if (command === 'api' && subcommand === 'request') {
     return runApiRequest({ args: rest, config, fetchImpl });
+  }
+
+  if (command === 'embeddings') {
+    return runEmbeddings({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl });
+  }
+  if (command === 'chat') {
+    return runChat({ args: [subcommand, ...rest].filter(Boolean), config, fetchImpl });
   }
 
   throw new CliError('unsupported', `Unsupported command: ${argv.join(' ')}`.trim());
