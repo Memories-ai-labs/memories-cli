@@ -63,3 +63,17 @@ test('runScraper rejects unsupported payload roots with a stable CliError', asyn
     (error) => error.code === 'api_error' && error.message === 'Unsupported scraper payload for comments',
   );
 });
+
+test('runScraper rejects object payloads whose items field is not an array', async () => {
+  await assert.rejects(
+    () => runScraper({
+      args: ['comments', '--video-id', 'abc'],
+      config: { apiKey: 'test-key', baseUrl: 'https://example.com/v2', timeoutMs: 1000 },
+      fetchImpl: async () => new Response(JSON.stringify({ items: {} }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    }),
+    (error) => error.code === 'api_error' && error.message === 'Unsupported scraper payload for comments',
+  );
+});

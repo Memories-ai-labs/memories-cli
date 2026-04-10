@@ -31,6 +31,10 @@ function normalizePayload(kind, body) {
     throw new CliError('api_error', `Unsupported scraper payload for ${kind}`, { details: body });
   }
 
+  if (body.items !== undefined && !Array.isArray(body.items)) {
+    throw new CliError('api_error', `Unsupported scraper payload for ${kind}`, { details: body });
+  }
+
   return {
     items: body.items ?? [],
     page: { nextPageToken: body.next_page_token ?? null },
