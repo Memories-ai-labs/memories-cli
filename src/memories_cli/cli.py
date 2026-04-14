@@ -126,11 +126,14 @@ def main(
 
     try:
         args = parser.parse_args(list(argv) if argv is not None else None)
-        config = (
-            config_override
-            if config_override is not None
-            else resolve_config(flags=args, file_config=load_file_config())
-        )
+        if args.handler is _unsupported_handler:
+            config = None
+        else:
+            config = (
+                config_override
+                if config_override is not None
+                else resolve_config(flags=args, file_config=load_file_config())
+            )
         payload = args.handler(args, config, transport=transport)
         emit_success(payload)
         return 0

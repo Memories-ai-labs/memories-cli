@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 
 import httpx
+import pytest
 
+import memories_cli.cli as cli_module
 from memories_cli.cli import main
 from memories_cli.config import ResolvedConfig
 
@@ -48,6 +50,24 @@ def test_main_writes_structured_auth_errors_to_stderr(capsys) -> None:
 
 def test_main_reports_unsupported_commands_as_structured_errors(capsys) -> None:
     exit_code = main(["v1", "download"], config_override=make_config())
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.err)
+
+    assert exit_code != 0
+    assert captured.out == ""
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "unsupported"
+
+
+def test_main_reports_unsupported_commands_without_config(
+    capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MEMORIES_API_KEY", raising=False)
+    monkeypatch.delenv("MEMORIES_AI_API_KEY", raising=False)
+    monkeypatch.setattr(cli_module, "load_file_config", lambda: {})
+
+    exit_code = main(["v1", "download"])
 
     captured = capsys.readouterr()
     payload = json.loads(captured.err)
