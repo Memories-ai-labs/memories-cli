@@ -288,3 +288,54 @@ def test_send_request_maps_download_output_write_failures_to_validation_error(
     assert exc_info.value.code == "validation_error"
     assert exc_info.value.message == f"Unable to write download output at {output_path}"
     assert exc_info.value.details == {"path": str(output_path)}
+
+
+def test_send_request_removes_partial_download_file_after_midstream_write_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output_path = tmp_path / "download.bin"
+    original_open = Path.open
+
+    class FailingWriter:
+        def __init__(self, path: Path) -> None:
+            self._handle = original_open(path, "wb")
+
+        def __enter__(self) -> "FailingWriter":
+            return self
+
+        def __exit__(self, exc_type, exc, tb) -> None:
+            self._handle.close()
+
+        def write(self, data: bytes) -> int:
+            self._handle.write(data[:4])
+            self._handle.flush()
+            raise OSError("disk full")
+
+    def failing_open(self: Path, *args: object, **kwargs: object):
+        if self == output_path:
+            return FailingWriter(self)
+        return original_open(self, *args, **kwargs)
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b"binary-data",
+            headers={"content-type": "application/octet-stream"},
+        )
+
+    monkeypatch.setattr(Path, "open", failing_open)
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/download_video",
+            output_path=output_path,
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "validation_error"
+    assert exc_info.value.message == f"Unable to write download output at {output_path}"
+    assert exc_info.value.details == {"path": str(output_path)}
+    assert not output_path.exists()

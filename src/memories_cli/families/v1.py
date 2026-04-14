@@ -507,14 +507,16 @@ def run_v1_download(
     unique_id: str | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
-    query = {"unique_id": unique_id} if unique_id is not None else None
+    json_body: dict[str, Any] = {"video_no": video_no}
+    if unique_id is not None:
+        json_body["unique_id"] = unique_id
+
     response = send_request(
         config,
         family="v1",
         method="POST",
         path="/serve/api/v1/download",
-        json_body={"video_no": video_no},
-        query=query,
+        json_body=json_body,
         output_path=output_path,
         transport=transport,
     )

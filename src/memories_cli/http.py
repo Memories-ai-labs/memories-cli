@@ -160,6 +160,10 @@ def send_request(
                             for chunk in response.iter_bytes():
                                 handle.write(chunk)
                     except OSError as exc:
+                        try:
+                            resolved_output.unlink(missing_ok=True)
+                        except OSError:
+                            pass
                         raise CliError(
                             "validation_error",
                             f"Unable to write download output at {resolved_output}",

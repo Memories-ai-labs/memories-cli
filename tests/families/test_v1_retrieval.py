@@ -89,7 +89,7 @@ def test_v1_download_writes_binary_output_and_prints_metadata(
     assert payload["raw"] is None
 
 
-def test_v1_download_forwards_unique_id_as_query_param(tmp_path: Path) -> None:
+def test_v1_download_sends_unique_id_in_request_body(tmp_path: Path) -> None:
     output_path = tmp_path / "demo.mp4"
     captured: dict[str, object] = {}
 
@@ -117,8 +117,11 @@ def test_v1_download_forwards_unique_id_as_query_param(tmp_path: Path) -> None:
 
     result = args.handler(args, make_config(), transport=httpx.MockTransport(handler))
 
-    assert captured["query"] == {"unique_id": "rewind-123"}
-    assert captured["json"] == {"video_no": VIDEO_NO}
+    assert captured["query"] == {}
+    assert captured["json"] == {
+        "video_no": VIDEO_NO,
+        "unique_id": "rewind-123",
+    }
     assert result["request"] == {
         "videoNo": VIDEO_NO,
         "outputPath": str(output_path),
