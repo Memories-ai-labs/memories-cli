@@ -7,6 +7,7 @@ from typing import Any, Sequence
 from memories_cli.config import load_file_config, resolve_config
 from memories_cli.errors import CliError
 from memories_cli.families import handle_raw_request
+from memories_cli.families.v1 import handle_v1_upload_file, handle_v1_upload_url
 from memories_cli.output import emit_error, emit_success
 
 
@@ -38,6 +39,22 @@ def _add_leaf(
     return parser
 
 
+def _add_upload_metadata_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--callback")
+    parser.add_argument("--unique-id")
+    parser.add_argument("--datetime-taken")
+    parser.add_argument("--camera-model")
+    parser.add_argument("--latitude", type=float)
+    parser.add_argument("--longitude", type=float)
+    parser.add_argument("--tag", dest="tags", action="append", default=[])
+    parser.add_argument(
+        "--retain-original-video",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+    )
+    parser.add_argument("--video-transcription-prompt")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = MemoriesArgumentParser(prog="memories")
     parser.add_argument("--api-key")
@@ -49,9 +66,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     v1_parser = families.add_parser("v1", help="v1 endpoints")
     v1_commands = v1_parser.add_subparsers(dest="v1_command", required=True)
+    upload_file_parser = v1_commands.add_parser("upload-file", help="upload file")
+    upload_file_parser.add_argument("--file", required=True, dest="file_path")
+    _add_upload_metadata_arguments(upload_file_parser)
+    upload_file_parser.set_defaults(
+        handler=handle_v1_upload_file,
+        command_name="upload-file",
+    )
+
+    upload_url_parser = v1_commands.add_parser("upload-url", help="upload url")
+    upload_url_parser.add_argument("--url", required=True)
+    _add_upload_metadata_arguments(upload_url_parser)
+    upload_url_parser.set_defaults(
+        handler=handle_v1_upload_url,
+        command_name="upload-url",
+    )
+
     for name in [
-        "upload-file",
-        "upload-url",
         "upload-platform-url",
         "upload-creator",
         "upload-hashtag",

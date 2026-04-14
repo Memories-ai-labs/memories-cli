@@ -1,0 +1,10 @@
+{
+  "message": "Success",
+  "data": {
+    "videoNo": "VI568102998803353600",
+    "videoName": "demo.mp4",
+    "videoStatus": "UNPARSE",
+    "uploadTime": "2026-04-10 12:34:56"
+  },
+  "requestId": "req-upload-123"
+}
