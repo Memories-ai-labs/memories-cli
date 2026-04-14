@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import argparse
+import sys
+from typing import Any, Sequence
+
+from memories_cli.config import load_file_config, resolve_config
+from memories_cli.errors import CliError
+from memories_cli.output import emit_error, emit_success
+
+
+class MemoriesArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise CliError("validation_error", message)
+
+
+def _stub_handler(args: argparse.Namespace, _: Any) -> dict[str, Any]:
+    return {
+        "ok": True,
+        "command": getattr(args, "command_name", None),
+    }
+
+
+def _add_leaf(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+    name: str,
+    command_name: str,
+) -> argparse.ArgumentParser:
+    parser = subparsers.add_parser(name, help=name.replace("-", " "))
+    parser.set_defaults(handler=_stub_handler, command_name=command_name)
+    return parser
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = MemoriesArgumentParser(prog="memories")
+    parser.add_argument("--api-key")
+    parser.add_argument("--v1-base-url")
+    parser.add_argument("--v2-base-url")
+    parser.add_argument("--timeout-ms")
+
+    families = parser.add_subparsers(dest="family", required=True)
+
+    v1_parser = families.add_parser("v1", help="v1 endpoints")
+    v1_commands = v1_parser.add_subparsers(dest="v1_command", required=True)
+    for name in [
+        "upload-file",
+        "upload-url",
+        "upload-platform-url",
+        "upload-creator",
+        "upload-hashtag",
+        "videos-by-task-id",
+        "list-videos",
+        "download",
+        "video-transcription",
+        "audio-transcription",
+        "delete-videos",
+    ]:
+        _add_leaf(v1_commands, name, f"v1 {name}")
+
+    v2_parser = families.add_parser("v2", help="v2 endpoints")
+    v2_groups = v2_parser.add_subparsers(dest="v2_group", required=True)
+
+    transcribe_parser = v2_groups.add_parser(
+        "transcribe", help="v2 transcribe endpoints"
+    )
+    transcribe_commands = transcribe_parser.add_subparsers(
+        dest="transcribe_command", required=True
+    )
+    for name in [
+        "sync-audio",
+        "sync-speaker",
+        "async-audio",
+        "async-summary",
+        "async-video",
+        "async-speaker",
+        "async-multi-speaker",
+    ]:
+        _add_leaf(transcribe_commands, name, f"v2 transcribe {name}")
+
+    social_parser = v2_groups.add_parser("social", help="v2 social endpoints")
+    social_commands = social_parser.add_subparsers(dest="social_command", required=True)
+    for name in ["metadata", "transcript", "mai-transcript"]:
+        _add_leaf(social_commands, name, f"v2 social {name}")
+
+    raw_parser = families.add_parser("raw", help="raw HTTP requests")
+    raw_commands = raw_parser.add_subparsers(dest="raw_command", required=True)
+    request_parser = raw_commands.add_parser(
+        "request",
+        help="issue a raw request",
+        formatter_class=argparse.RawTextHelpFormatter,
+        epilog=(
+            "Example paths:\n"
+            "  /serve/api/v1/get_video_transcription\n"
+            "  /youtube/video/metadata"
+        ),
+    )
+    request_parser.add_argument("--family", choices=("v1", "v2"), required=True)
+    request_parser.add_argument("--method", required=True)
+    request_parser.add_argument("--path", required=True)
+    request_parser.add_argument("--query", action="append", default=[])
+    request_parser.add_argument("--json-file")
+    request_parser.add_argument("--output")
+    request_parser.set_defaults(handler=_stub_handler, command_name="raw request")
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+
+    try:
+        args = parser.parse_args(list(argv) if argv is not None else None)
+        config = resolve_config(flags=args, file_config=load_file_config())
+        payload = args.handler(args, config)
+        emit_success(payload)
+        return 0
+    except CliError as error:
+        emit_error(error.to_payload())
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
