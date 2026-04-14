@@ -6,6 +6,7 @@ from typing import Any, Sequence
 
 from memories_cli.config import load_file_config, resolve_config
 from memories_cli.errors import CliError
+from memories_cli.families import handle_raw_request
 from memories_cli.output import emit_error, emit_success
 
 
@@ -14,11 +15,17 @@ class MemoriesArgumentParser(argparse.ArgumentParser):
         raise CliError("validation_error", message)
 
 
-def _stub_handler(args: argparse.Namespace, _: Any) -> dict[str, Any]:
-    return {
-        "ok": True,
-        "command": getattr(args, "command_name", None),
-    }
+def _unsupported_handler(
+    args: argparse.Namespace,
+    _: Any,
+    transport: Any | None = None,
+) -> dict[str, Any]:
+    del transport
+    raise CliError(
+        "unsupported_command",
+        f"Command is not implemented: {getattr(args, 'command_name', None)}",
+        details={"command": getattr(args, "command_name", None)},
+    )
 
 
 def _add_leaf(
@@ -27,7 +34,7 @@ def _add_leaf(
     command_name: str,
 ) -> argparse.ArgumentParser:
     parser = subparsers.add_parser(name, help=name.replace("-", " "))
-    parser.set_defaults(handler=_stub_handler, command_name=command_name)
+    parser.set_defaults(handler=_unsupported_handler, command_name=command_name)
     return parser
 
 
@@ -104,22 +111,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     request_parser.add_argument("--json-file", metavar="<PATH>")
     request_parser.add_argument("--output", metavar="<FILE>")
-    request_parser.set_defaults(handler=_stub_handler, command_name="raw-request")
+    request_parser.set_defaults(handler=handle_raw_request, command_name="raw-request")
 
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    config_override: Any | None = None,
+    transport: Any | None = None,
+) -> int:
     parser = build_parser()
 
     try:
         args = parser.parse_args(list(argv) if argv is not None else None)
-        config = resolve_config(flags=args, file_config=load_file_config())
-        payload = args.handler(args, config)
+        config = (
+            config_override
+            if config_override is not None
+            else resolve_config(flags=args, file_config=load_file_config())
+        )
+        payload = args.handler(args, config, transport=transport)
         emit_success(payload)
         return 0
     except CliError as error:
         emit_error(error.to_payload())
+        return 1
+    except Exception as error:
+        emit_error(
+            CliError(
+                "internal_error",
+                "Unexpected error",
+                details={"type": type(error).__name__},
+            ).to_payload()
+        )
         return 1
 
 

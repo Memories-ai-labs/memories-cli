@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import httpx
+import pytest
+
+from memories_cli.config import ResolvedConfig
+from memories_cli.errors import CliError
+from memories_cli.http import send_request
+
+
+def make_config() -> ResolvedConfig:
+    return ResolvedConfig(
+        api_key="sk-test",
+        v1_base_url="https://api.memories.ai",
+        v2_base_url="https://mavi-backend.memories.ai/serve/api/v2",
+        timeout_ms=30000,
+    )
+
+
+def test_send_request_uses_raw_api_key_authorization_header() -> None:
+    seen_headers: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_headers["authorization"] = request.headers["Authorization"]
+        return httpx.Response(200, json={"videoId": "vid-123"})
+
+    result = send_request(
+        make_config(),
+        family="v1",
+        method="GET",
+        path="/serve/api/v1/get_video_transcription",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert seen_headers["authorization"] == "sk-test"
+    assert result["body"] == {"videoId": "vid-123"}
+
+
+def test_send_request_requires_output_path_for_binary_response() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b"binary-data",
+            headers={"content-type": "application/octet-stream"},
+        )
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/get_video_transcription",
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "validation_error"
+
+
+@pytest.mark.parametrize(
+    ("response", "expected_api_code"),
+    [
+        (httpx.Response(401, json={"message": "Unauthorized"}), None),
+        (httpx.Response(200, json={"code": "0401", "message": "Unauthorized"}), "0401"),
+    ],
+)
+def test_send_request_maps_auth_failures(
+    response: httpx.Response, expected_api_code: str | None
+) -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return response
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/get_video_transcription",
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "auth_error"
+    assert exc_info.value.details["httpStatus"] == response.status_code
+    assert exc_info.value.details.get("apiCode") == expected_api_code
+
+
+def test_send_request_maps_http_404_to_not_found() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"message": "Missing"})
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/get_video_transcription",
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "not_found"
+    assert exc_info.value.details["httpStatus"] == 404
+
+
+@pytest.mark.parametrize(
+    ("response", "expected_api_code"),
+    [
+        (httpx.Response(429, json={"message": "Slow down"}), None),
+        (httpx.Response(200, json={"code": "0429", "message": "Slow down"}), "0429"),
+    ],
+)
+def test_send_request_marks_rate_limits_as_retryable(
+    response: httpx.Response, expected_api_code: str | None
+) -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return response
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/get_video_transcription",
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "api_error"
+    assert exc_info.value.retryable is True
+    assert exc_info.value.details["httpStatus"] == response.status_code
+    assert exc_info.value.details.get("apiCode") == expected_api_code
+
+
+def test_send_request_raises_api_error_for_json_download_failure(
+    tmp_path: Path,
+) -> None:
+    output_path = tmp_path / "download.bin"
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"code": "0401", "message": "Unauthorized"},
+            headers={"content-type": "application/json"},
+        )
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/download_video",
+            output_path=output_path,
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "auth_error"
+    assert exc_info.value.details["apiCode"] == "0401"
+    assert not output_path.exists()
