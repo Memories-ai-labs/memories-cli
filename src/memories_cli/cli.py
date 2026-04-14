@@ -138,6 +138,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     list_videos_parser = v1_commands.add_parser("list-videos", help="list videos")
+    list_videos_parser.add_argument("--page-no", type=int, default=1)
+    list_videos_parser.add_argument("--page-size", type=int, default=20)
     list_videos_parser.set_defaults(
         handler=handle_v1_list_videos,
         command_name="list-videos",

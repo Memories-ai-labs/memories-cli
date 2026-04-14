@@ -444,21 +444,24 @@ def run_v1_videos_by_task_id(
 
 def run_v1_list_videos(
     *,
+    page_no: int = 1,
+    page_size: int = 20,
     config: ResolvedConfig,
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
+    request = {"pageNo": page_no, "pageSize": page_size}
     response = send_request(
         config,
         family="v1",
         method="POST",
         path="/serve/api/v1/list_videos",
-        json_body={},
+        json_body={"page_no": page_no, "page_size": page_size},
         transport=transport,
     )
     body = response.get("body")
     return _result_payload(
         command="list-videos",
-        request={},
+        request=request,
         normalized=normalize_v1_list_videos(body if isinstance(body, dict) else {}),
         body=body,
     )
@@ -568,5 +571,9 @@ def handle_v1_list_videos(
     config: ResolvedConfig,
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
-    del args
-    return run_v1_list_videos(config=config, transport=transport)
+    return run_v1_list_videos(
+        page_no=args.page_no,
+        page_size=args.page_size,
+        config=config,
+        transport=transport,
+    )

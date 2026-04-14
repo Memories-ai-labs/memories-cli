@@ -193,7 +193,9 @@ def test_v1_videos_by_task_id_uses_query_params_and_normalizes_video_ids() -> No
     assert result["raw"] == fixture_json
 
 
-def test_v1_list_videos_posts_endpoint_and_normalizes_pagination() -> None:
+def test_v1_list_videos_posts_explicit_default_pagination_and_normalizes_result() -> (
+    None
+):
     fixture_json = load_fixture("list_videos.json")
     captured: dict[str, object] = {}
 
@@ -209,7 +211,7 @@ def test_v1_list_videos_posts_endpoint_and_normalizes_pagination() -> None:
 
     assert captured["method"] == "POST"
     assert captured["path"] == "/serve/api/v1/list_videos"
-    assert captured["json"] == {}
+    assert captured["json"] == {"page_no": 1, "page_size": 20}
     assert result["family"] == "v1"
     assert result["command"] == "list-videos"
     assert result["result"]["items"][1]["video_status"] == "MYSTERY"
@@ -217,3 +219,20 @@ def test_v1_list_videos_posts_endpoint_and_normalizes_pagination() -> None:
     assert result["result"]["page"]["size"] == 20
     assert result["result"]["page"]["total"] == 2
     assert result["raw"] == fixture_json
+
+
+def test_v1_list_videos_sends_requested_page_arguments() -> None:
+    fixture_json = load_fixture("list_videos.json")
+    captured: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["json"] = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(200, json=fixture_json)
+
+    args = build_parser().parse_args(
+        ["v1", "list-videos", "--page-no", "3", "--page-size", "50"]
+    )
+
+    args.handler(args, make_config(), transport=httpx.MockTransport(handler))
+
+    assert captured["json"] == {"page_no": 3, "page_size": 50}
