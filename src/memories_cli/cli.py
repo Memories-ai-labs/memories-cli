@@ -20,7 +20,13 @@ from memories_cli.families.v1 import (
     handle_v1_upload_url,
     handle_v1_videos_by_task_id,
 )
-from memories_cli.families.v2 import handle_v2_transcribe
+from memories_cli.families.v2 import (
+    handle_v2_social_mai_transcript,
+    handle_v2_social_metadata,
+    handle_v2_social_transcript,
+    handle_v2_transcribe,
+    validate_platform,
+)
 from memories_cli.output import emit_error, emit_success
 
 
@@ -40,16 +46,6 @@ def _unsupported_handler(
         f"Command is not implemented: {getattr(args, 'command_name', None)}",
         details={"command": getattr(args, "command_name", None)},
     )
-
-
-def _add_leaf(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    name: str,
-    command_name: str,
-) -> argparse.ArgumentParser:
-    parser = subparsers.add_parser(name, help=name.replace("-", " "))
-    parser.set_defaults(handler=_unsupported_handler, command_name=command_name)
-    return parser
 
 
 def _add_upload_metadata_arguments(parser: argparse.ArgumentParser) -> None:
@@ -75,6 +71,15 @@ def _add_task_submission_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _add_asset_id_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--asset-id", required=True)
+
+
+def _add_social_arguments(
+    parser: argparse.ArgumentParser, *, require_channel: bool
+) -> None:
+    parser.add_argument("--platform", required=True, type=validate_platform)
+    parser.add_argument("--video-url", required=True)
+    if require_channel:
+        parser.add_argument("--channel", required=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -229,8 +234,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     social_parser = v2_groups.add_parser("social", help="v2 social endpoints")
     social_commands = social_parser.add_subparsers(dest="social_command", required=True)
-    for name in ["metadata", "transcript", "mai-transcript"]:
-        _add_leaf(social_commands, name, f"v2 social {name}")
+    for name, handler, require_channel in [
+        ("metadata", handle_v2_social_metadata, True),
+        ("transcript", handle_v2_social_transcript, True),
+        ("mai-transcript", handle_v2_social_mai_transcript, False),
+    ]:
+        command_parser = social_commands.add_parser(name, help=name.replace("-", " "))
+        _add_social_arguments(command_parser, require_channel=require_channel)
+        command_parser.set_defaults(handler=handler, command_name=name)
 
     raw_parser = families.add_parser("raw", help="raw HTTP requests")
     raw_commands = raw_parser.add_subparsers(dest="raw_command", required=True)

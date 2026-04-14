@@ -1,7 +1,8 @@
 {
   "platform": "youtube",
   "data": [
-    { "text": "hello", "start": 0 },
-    { "text": "world", "start": 1 }
-  ]
+    { "text": "hello", "start": 0, "speaker": "narrator" },
+    { "text": "world", "start": 1, "speaker": "narrator" }
+  ],
+  "requestId": "req-social-transcript-1"
 }
