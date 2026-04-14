@@ -68,6 +68,10 @@ def _extract_error_message(body: Any, default: str) -> str:
     return default
 
 
+def _is_bodyless_success(response: httpx.Response) -> bool:
+    return response.status_code in {204, 205}
+
+
 def _raise_api_error(response: httpx.Response, body: Any) -> None:
     api_code = _extract_api_error_code(body)
     error_code = _API_ERROR_CODES.get(api_code) or _HTTP_ERROR_CODES.get(
@@ -87,6 +91,9 @@ def _raise_api_error(response: httpx.Response, body: Any) -> None:
 
 def _json_body_or_none(response: httpx.Response) -> Any | None:
     if not _is_json_response(response):
+        return None
+
+    if _is_bodyless_success(response) and not response.content:
         return None
 
     try:
@@ -225,6 +232,13 @@ def send_request(
 
     if response.status_code >= 400:
         _raise_api_error(response, None)
+
+    if _is_bodyless_success(response) and not response.content:
+        return {
+            "status": response.status_code,
+            "headers": dict(response.headers),
+            "body": None,
+        }
 
     raise CliError(
         "validation_error",

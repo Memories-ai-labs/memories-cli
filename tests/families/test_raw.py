@@ -61,6 +61,24 @@ def test_run_raw_request_uses_v2_base_url_for_relative_paths() -> None:
     )
 
 
+def test_run_raw_request_treats_empty_body_success_as_non_binary() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(204)
+
+    result = run_raw_request(
+        family="v1",
+        method="DELETE",
+        path="/serve/api/v1/delete_videos",
+        config=make_config(),
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert result["ok"] is True
+    assert result["result"]["status"] == 204
+    assert result["result"]["body"] is None
+    assert result["raw"] is None
+
+
 def test_raw_parser_preserves_repeated_query_pairs_and_loads_json_body(
     tmp_path,
 ) -> None:
