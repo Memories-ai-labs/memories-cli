@@ -71,15 +71,21 @@ def load_file_config(home_dir: Path | None = None) -> dict[str, Any]:
     base_dir = Path.home() if home_dir is None else Path(home_dir)
     config_path = base_dir / ".openclaw" / "memories" / "config.json"
 
-    if not config_path.exists():
-        return {}
-
     try:
+        if not config_path.exists():
+            return {}
+
         parsed = json.loads(config_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise CliError(
             "config_error",
             f"Invalid JSON in config file at {config_path}",
+            details={"path": str(config_path)},
+        ) from exc
+    except OSError as exc:
+        raise CliError(
+            "config_error",
+            f"Unable to read config file at {config_path}",
             details={"path": str(config_path)},
         ) from exc
 

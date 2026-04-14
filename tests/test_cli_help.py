@@ -62,3 +62,13 @@ def test_raw_request_help_lists_paths_and_payload_flags():
     assert "--query key=value" in help_text
     assert "--json-file <PATH>" in help_text
     assert "--output <FILE>" in help_text
+
+
+def test_raw_request_parse_keeps_root_group_and_target_family_distinct():
+    args = build_parser().parse_args(
+        ["raw", "request", "--family", "v1", "--method", "GET", "--path", "/ping"]
+    )
+
+    assert args.command_group == "raw"
+    assert args.target_family == "v1"
+    assert args.command_name == "raw-request"

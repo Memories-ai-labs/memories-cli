@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -64,5 +65,21 @@ def test_resolve_config_requires_positive_timeout_ms():
         resolve_config(
             flags={"api_key": "test-key", "timeout_ms": 0}, env={}, file_config={}
         )
+
+    assert exc_info.value.code == "config_error"
+
+
+def test_load_file_config_wraps_file_read_failures(tmp_path, monkeypatch):
+    config_path = tmp_path / ".openclaw" / "memories" / "config.json"
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text("{}", encoding="utf-8")
+
+    def broken_read_text(self, encoding="utf-8"):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "read_text", broken_read_text)
+
+    with pytest.raises(CliError) as exc_info:
+        load_file_config(home_dir=tmp_path)
 
     assert exc_info.value.code == "config_error"

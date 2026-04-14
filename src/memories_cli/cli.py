@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--v2-base-url")
     parser.add_argument("--timeout-ms")
 
-    families = parser.add_subparsers(dest="family", required=True)
+    families = parser.add_subparsers(dest="command_group", required=True)
 
     v1_parser = families.add_parser("v1", help="v1 endpoints")
     v1_commands = v1_parser.add_subparsers(dest="v1_command", required=True)
@@ -94,7 +94,9 @@ def build_parser() -> argparse.ArgumentParser:
             "  /youtube/video/metadata"
         ),
     )
-    request_parser.add_argument("--family", choices=("v1", "v2"), required=True)
+    request_parser.add_argument(
+        "--family", choices=("v1", "v2"), required=True, dest="target_family"
+    )
     request_parser.add_argument("--method", required=True)
     request_parser.add_argument("--path", required=True)
     request_parser.add_argument(
@@ -102,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     request_parser.add_argument("--json-file", metavar="<PATH>")
     request_parser.add_argument("--output", metavar="<FILE>")
-    request_parser.set_defaults(handler=_stub_handler, command_name="raw request")
+    request_parser.set_defaults(handler=_stub_handler, command_name="raw-request")
 
     return parser
 
