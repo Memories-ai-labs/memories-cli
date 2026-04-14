@@ -20,6 +20,37 @@ def normalize_v1_upload(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def normalize_v1_task_submission(body: dict[str, Any]) -> dict[str, Any]:
+    data = body.get("data") or {}
+    return {"taskId": data.get("taskId")}
+
+
+def normalize_v1_videos(body: dict[str, Any]) -> dict[str, Any]:
+    data = body.get("data") or {}
+    videos = data.get("videos") or []
+    return {
+        "items": videos,
+        "videoNos": [
+            video.get("video_no")
+            for video in videos
+            if isinstance(video, dict) and video.get("video_no")
+        ],
+    }
+
+
+def normalize_v1_list_videos(body: dict[str, Any]) -> dict[str, Any]:
+    data = body.get("data") or {}
+    videos = data.get("videos") or []
+    return {
+        "items": videos,
+        "page": {
+            "current": data.get("current"),
+            "size": data.get("size"),
+            "total": data.get("total"),
+        },
+    }
+
+
 def _build_upload_fields(
     *,
     callback: str | None = None,
@@ -88,6 +119,21 @@ def _upload_result(
 ) -> dict[str, Any]:
     body = response.get("body")
     normalized = normalize_v1_upload(body if isinstance(body, dict) else {})
+    return _result_payload(
+        command=command,
+        request=request,
+        normalized=normalized,
+        body=body,
+    )
+
+
+def _result_payload(
+    *,
+    command: str,
+    request: dict[str, Any],
+    normalized: dict[str, Any],
+    body: Any,
+) -> dict[str, Any]:
     return {
         "ok": True,
         "family": "v1",
@@ -104,6 +150,10 @@ def _build_wrapped_request(
     file_path: str | None = None,
     callback: str | None = None,
     unique_id: str | None = None,
+    platform: str | None = None,
+    creator: str | None = None,
+    hashtag: str | None = None,
+    task_id: str | None = None,
 ) -> dict[str, Any]:
     request: dict[str, Any] = {}
 
@@ -115,8 +165,43 @@ def _build_wrapped_request(
         request["callback"] = callback
     if unique_id is not None:
         request["uniqueId"] = unique_id
+    if platform is not None:
+        request["platform"] = platform
+    if creator is not None:
+        request["creator"] = creator
+    if hashtag is not None:
+        request["hashtag"] = hashtag
+    if task_id is not None:
+        request["taskId"] = task_id
 
     return request
+
+
+def _build_task_submission_body(
+    *,
+    callback: str | None = None,
+    unique_id: str | None = None,
+    url: str | None = None,
+    platform: str | None = None,
+    creator: str | None = None,
+    hashtag: str | None = None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {}
+
+    if url is not None:
+        body["url"] = url
+    if platform is not None:
+        body["platform"] = platform
+    if creator is not None:
+        body["creator"] = creator
+    if hashtag is not None:
+        body["hashtag"] = hashtag
+    if callback is not None:
+        body["callback"] = callback
+    if unique_id is not None:
+        body["unique_id"] = unique_id
+
+    return body
 
 
 def run_v1_upload_file(
@@ -224,6 +309,161 @@ def run_v1_upload_url(
     )
 
 
+def run_v1_upload_platform_url(
+    *,
+    url: str,
+    config: ResolvedConfig,
+    callback: str | None = None,
+    unique_id: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    response = send_request(
+        config,
+        family="v1",
+        method="POST",
+        path="/serve/api/v1/scraper_url",
+        json_body=_build_task_submission_body(
+            url=url,
+            callback=callback,
+            unique_id=unique_id,
+        ),
+        transport=transport,
+    )
+    body = response.get("body")
+    return _result_payload(
+        command="upload-platform-url",
+        request=_build_wrapped_request(
+            url=url,
+            callback=callback,
+            unique_id=unique_id,
+        ),
+        normalized=normalize_v1_task_submission(body if isinstance(body, dict) else {}),
+        body=body,
+    )
+
+
+def run_v1_upload_creator(
+    *,
+    creator: str,
+    config: ResolvedConfig,
+    platform: str | None = None,
+    callback: str | None = None,
+    unique_id: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    response = send_request(
+        config,
+        family="v1",
+        method="POST",
+        path="/serve/api/v1/scraper",
+        json_body=_build_task_submission_body(
+            platform=platform,
+            creator=creator,
+            callback=callback,
+            unique_id=unique_id,
+        ),
+        transport=transport,
+    )
+    body = response.get("body")
+    return _result_payload(
+        command="upload-creator",
+        request=_build_wrapped_request(
+            platform=platform,
+            creator=creator,
+            callback=callback,
+            unique_id=unique_id,
+        ),
+        normalized=normalize_v1_task_submission(body if isinstance(body, dict) else {}),
+        body=body,
+    )
+
+
+def run_v1_upload_hashtag(
+    *,
+    hashtag: str,
+    config: ResolvedConfig,
+    platform: str | None = None,
+    callback: str | None = None,
+    unique_id: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    response = send_request(
+        config,
+        family="v1",
+        method="POST",
+        path="/serve/api/v1/scraper_tag",
+        json_body=_build_task_submission_body(
+            platform=platform,
+            hashtag=hashtag,
+            callback=callback,
+            unique_id=unique_id,
+        ),
+        transport=transport,
+    )
+    body = response.get("body")
+    return _result_payload(
+        command="upload-hashtag",
+        request=_build_wrapped_request(
+            platform=platform,
+            hashtag=hashtag,
+            callback=callback,
+            unique_id=unique_id,
+        ),
+        normalized=normalize_v1_task_submission(body if isinstance(body, dict) else {}),
+        body=body,
+    )
+
+
+def run_v1_videos_by_task_id(
+    *,
+    task_id: str,
+    config: ResolvedConfig,
+    unique_id: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    query = {"task_id": task_id}
+    if unique_id is not None:
+        query["unique_id"] = unique_id
+
+    response = send_request(
+        config,
+        family="v1",
+        method="GET",
+        path="/serve/api/v1/get_video_ids_by_task_id",
+        query=query,
+        transport=transport,
+    )
+    body = response.get("body")
+    return _result_payload(
+        command="videos-by-task-id",
+        request=_build_wrapped_request(task_id=task_id, unique_id=unique_id),
+        normalized=normalize_v1_videos(body if isinstance(body, dict) else {}),
+        body=body,
+    )
+
+
+def run_v1_list_videos(
+    *,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    response = send_request(
+        config,
+        family="v1",
+        method="POST",
+        path="/serve/api/v1/list_videos",
+        json_body={},
+        transport=transport,
+    )
+    body = response.get("body")
+    return _result_payload(
+        command="list-videos",
+        request={},
+        normalized=normalize_v1_list_videos(body if isinstance(body, dict) else {}),
+        body=body,
+    )
+
+
 def handle_v1_upload_file(
     args: Any,
     config: ResolvedConfig,
@@ -264,3 +504,69 @@ def handle_v1_upload_url(
         config=config,
         transport=transport,
     )
+
+
+def handle_v1_upload_platform_url(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    return run_v1_upload_platform_url(
+        url=args.url,
+        callback=args.callback,
+        unique_id=args.unique_id,
+        config=config,
+        transport=transport,
+    )
+
+
+def handle_v1_upload_creator(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    return run_v1_upload_creator(
+        platform=args.platform,
+        creator=args.creator,
+        callback=args.callback,
+        unique_id=args.unique_id,
+        config=config,
+        transport=transport,
+    )
+
+
+def handle_v1_upload_hashtag(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    return run_v1_upload_hashtag(
+        platform=args.platform,
+        hashtag=args.hashtag,
+        callback=args.callback,
+        unique_id=args.unique_id,
+        config=config,
+        transport=transport,
+    )
+
+
+def handle_v1_videos_by_task_id(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    return run_v1_videos_by_task_id(
+        task_id=args.task_id,
+        unique_id=args.unique_id,
+        config=config,
+        transport=transport,
+    )
+
+
+def handle_v1_list_videos(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    del args
+    return run_v1_list_videos(config=config, transport=transport)

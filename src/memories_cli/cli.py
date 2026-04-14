@@ -7,7 +7,15 @@ from typing import Any, Sequence
 from memories_cli.config import load_file_config, resolve_config
 from memories_cli.errors import CliError
 from memories_cli.families import handle_raw_request
-from memories_cli.families.v1 import handle_v1_upload_file, handle_v1_upload_url
+from memories_cli.families.v1 import (
+    handle_v1_list_videos,
+    handle_v1_upload_creator,
+    handle_v1_upload_file,
+    handle_v1_upload_hashtag,
+    handle_v1_upload_platform_url,
+    handle_v1_upload_url,
+    handle_v1_videos_by_task_id,
+)
 from memories_cli.output import emit_error, emit_success
 
 
@@ -55,6 +63,11 @@ def _add_upload_metadata_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--video-transcription-prompt")
 
 
+def _add_task_submission_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--callback")
+    parser.add_argument("--unique-id")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = MemoriesArgumentParser(prog="memories")
     parser.add_argument("--api-key")
@@ -82,12 +95,55 @@ def build_parser() -> argparse.ArgumentParser:
         command_name="upload-url",
     )
 
+    upload_platform_url_parser = v1_commands.add_parser(
+        "upload-platform-url", help="upload platform url"
+    )
+    upload_platform_url_parser.add_argument("--url", required=True)
+    _add_task_submission_arguments(upload_platform_url_parser)
+    upload_platform_url_parser.set_defaults(
+        handler=handle_v1_upload_platform_url,
+        command_name="upload-platform-url",
+    )
+
+    upload_creator_parser = v1_commands.add_parser(
+        "upload-creator", help="upload creator"
+    )
+    upload_creator_parser.add_argument("--platform")
+    upload_creator_parser.add_argument("--creator", required=True)
+    _add_task_submission_arguments(upload_creator_parser)
+    upload_creator_parser.set_defaults(
+        handler=handle_v1_upload_creator,
+        command_name="upload-creator",
+    )
+
+    upload_hashtag_parser = v1_commands.add_parser(
+        "upload-hashtag", help="upload hashtag"
+    )
+    upload_hashtag_parser.add_argument("--platform")
+    upload_hashtag_parser.add_argument("--hashtag", required=True)
+    _add_task_submission_arguments(upload_hashtag_parser)
+    upload_hashtag_parser.set_defaults(
+        handler=handle_v1_upload_hashtag,
+        command_name="upload-hashtag",
+    )
+
+    videos_by_task_id_parser = v1_commands.add_parser(
+        "videos-by-task-id", help="videos by task id"
+    )
+    videos_by_task_id_parser.add_argument("--task-id", required=True)
+    videos_by_task_id_parser.add_argument("--unique-id")
+    videos_by_task_id_parser.set_defaults(
+        handler=handle_v1_videos_by_task_id,
+        command_name="videos-by-task-id",
+    )
+
+    list_videos_parser = v1_commands.add_parser("list-videos", help="list videos")
+    list_videos_parser.set_defaults(
+        handler=handle_v1_list_videos,
+        command_name="list-videos",
+    )
+
     for name in [
-        "upload-platform-url",
-        "upload-creator",
-        "upload-hashtag",
-        "videos-by-task-id",
-        "list-videos",
         "download",
         "video-transcription",
         "audio-transcription",

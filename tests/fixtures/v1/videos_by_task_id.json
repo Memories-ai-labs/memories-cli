@@ -1,0 +1,18 @@
+{
+  "message": "Success",
+  "data": {
+    "videos": [
+      {
+        "video_no": "VI624126275711397888",
+        "video_name": "platform-openai-1.mp4",
+        "video_status": "PARSE"
+      },
+      {
+        "video_no": "VI624126275900141568",
+        "video_name": "platform-openai-2.mp4",
+        "video_status": "MYSTERY"
+      }
+    ]
+  },
+  "requestId": "req-videos-123"
+}
