@@ -15,6 +15,7 @@ _API_ERROR_CODES = {
 _SUCCESS_API_CODE = "0000"
 _HTTP_ERROR_CODES = {
     401: "auth_error",
+    403: "auth_error",
     404: "not_found",
     429: "api_error",
 }
@@ -132,7 +133,10 @@ def send_request(
 
     try:
         with httpx.Client(
-            transport=transport, timeout=timeout, headers=headers
+            transport=transport,
+            timeout=timeout,
+            headers=headers,
+            follow_redirects=True,
         ) as client:
             if output_path is not None:
                 with client.stream(

@@ -62,6 +62,7 @@ def test_send_request_requires_output_path_for_binary_response() -> None:
     ("response", "expected_api_code"),
     [
         (httpx.Response(401, json={"message": "Unauthorized"}), None),
+        (httpx.Response(403, json={"message": "Forbidden"}), None),
         (httpx.Response(200, json={"code": "0401", "message": "Unauthorized"}), "0401"),
     ],
 )
@@ -83,6 +84,40 @@ def test_send_request_maps_auth_failures(
     assert exc_info.value.code == "auth_error"
     assert exc_info.value.details["httpStatus"] == response.status_code
     assert exc_info.value.details.get("apiCode") == expected_api_code
+
+
+def test_send_request_follows_redirects_for_binary_downloads(tmp_path: Path) -> None:
+    output_path = tmp_path / "download.bin"
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path == "/serve/api/v1/download_video":
+            return httpx.Response(
+                302,
+                content=b"redirect-body",
+                headers={"location": "/files/demo.bin"},
+            )
+
+        assert request.url.path == "/files/demo.bin"
+        return httpx.Response(
+            200,
+            content=b"final-binary",
+            headers={"content-type": "application/octet-stream"},
+        )
+
+    result = send_request(
+        make_config(),
+        family="v1",
+        method="GET",
+        path="/serve/api/v1/download_video",
+        output_path=output_path,
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert seen_paths == ["/serve/api/v1/download_video", "/files/demo.bin"]
+    assert result["status"] == 200
+    assert output_path.read_bytes() == b"final-binary"
 
 
 def test_send_request_maps_http_404_to_not_found() -> None:
