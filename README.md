@@ -7,7 +7,7 @@ JSON-first Python CLI for the memories.ai v1, v2, and raw HTTP workflows.
 From the repo root:
 
 ```sh
-python3 -m pip install -e tools/memories-cli[dev]
+python3 -m pip install -e "tools/memories-cli[dev]"
 ```
 
 ## Test
