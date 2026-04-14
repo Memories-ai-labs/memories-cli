@@ -20,6 +20,7 @@ from memories_cli.families.v1 import (
     handle_v1_upload_url,
     handle_v1_videos_by_task_id,
 )
+from memories_cli.families.v2 import handle_v2_transcribe
 from memories_cli.output import emit_error, emit_success
 
 
@@ -70,6 +71,10 @@ def _add_upload_metadata_arguments(parser: argparse.ArgumentParser) -> None:
 def _add_task_submission_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--callback")
     parser.add_argument("--unique-id")
+
+
+def _add_asset_id_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--asset-id", required=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -198,16 +203,29 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe_commands = transcribe_parser.add_subparsers(
         dest="transcribe_command", required=True
     )
-    for name in [
-        "sync-audio",
-        "sync-speaker",
-        "async-audio",
-        "async-summary",
-        "async-video",
-        "async-speaker",
-        "async-multi-speaker",
+    for name, path, is_async in [
+        ("sync-audio", "/transcriptions/sync-generate-audio", False),
+        ("sync-speaker", "/transcriptions/sync-generate-speaker", False),
+        ("async-audio", "/transcriptions/async-generate-audio", True),
+        ("async-summary", "/transcriptions/async-summary", True),
+        ("async-video", "/transcriptions/async-generate-video", True),
+        ("async-speaker", "/transcriptions/async-generate-speaker", True),
+        (
+            "async-multi-speaker",
+            "/transcriptions/async-generate-multi-speaker",
+            True,
+        ),
     ]:
-        _add_leaf(transcribe_commands, name, f"v2 transcribe {name}")
+        command_parser = transcribe_commands.add_parser(
+            name, help=name.replace("-", " ")
+        )
+        _add_asset_id_argument(command_parser)
+        command_parser.set_defaults(
+            handler=handle_v2_transcribe,
+            command_name=name,
+            v2_path=path,
+            v2_async=is_async,
+        )
 
     social_parser = v2_groups.add_parser("social", help="v2 social endpoints")
     social_commands = social_parser.add_subparsers(dest="social_command", required=True)

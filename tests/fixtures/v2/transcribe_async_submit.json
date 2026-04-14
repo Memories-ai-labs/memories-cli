@@ -1,0 +1,8 @@
+{
+  "message": "Success",
+  "data": {
+    "task_id": "task-1",
+    "asset_id": "asset-123"
+  },
+  "requestId": "req-async-123"
+}

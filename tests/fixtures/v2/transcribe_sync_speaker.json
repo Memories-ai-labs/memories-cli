@@ -1,0 +1,22 @@
+{
+  "message": "Success",
+  "data": {
+    "asset_id": "asset-123",
+    "model": "speaker-diarization-v1",
+    "items": [
+      {
+        "speaker": "Speaker 1",
+        "start_time": 0.0,
+        "end_time": 1.5,
+        "text": "Hello"
+      },
+      {
+        "speaker": "Speaker 2",
+        "start_time": 1.5,
+        "end_time": 3.0,
+        "text": "Hi there"
+      }
+    ]
+  },
+  "requestId": "req-sync-speaker-123"
+}
