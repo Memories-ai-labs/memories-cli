@@ -85,3 +85,85 @@ def test_v1_commands_preserve_raw_payload_when_data_is_not_an_object(
 
     assert result["result"] == expected_result
     assert result["raw"] == payload
+
+
+@pytest.mark.parametrize(
+    "runner",
+    [
+        pytest.param(
+            lambda config, transport: v1_module.run_v1_videos_by_task_id(
+                task_id="task-123",
+                config=config,
+                transport=transport,
+            ),
+            id="videos-by-task-id",
+        ),
+        pytest.param(
+            lambda config, transport: v1_module.run_v1_list_videos(
+                config=config,
+                transport=transport,
+            ),
+            id="list-videos",
+        ),
+    ],
+)
+def test_v1_video_commands_ignore_non_list_video_collections(
+    runner: Callable[[ResolvedConfig, httpx.BaseTransport], dict[str, Any]],
+) -> None:
+    payload = {
+        "data": {"videos": {"video_no": "VI568102998803353600"}, "current": 2},
+        "message": "shape changed",
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=payload)
+
+    result = runner(make_config(), httpx.MockTransport(handler))
+
+    assert result["result"]["items"] == []
+    assert result["raw"] == payload
+
+
+@pytest.mark.parametrize(
+    "runner",
+    [
+        pytest.param(
+            lambda config, transport: v1_module.run_v1_video_transcription(
+                video_no="VI568102998803353600",
+                config=config,
+                transport=transport,
+            ),
+            id="video-transcription",
+        ),
+        pytest.param(
+            lambda config, transport: v1_module.run_v1_audio_transcription(
+                video_no="VI568102998803353600",
+                config=config,
+                transport=transport,
+            ),
+            id="audio-transcription",
+        ),
+    ],
+)
+def test_v1_transcription_commands_ignore_non_list_segments(
+    runner: Callable[[ResolvedConfig, httpx.BaseTransport], dict[str, Any]],
+) -> None:
+    payload = {
+        "data": {
+            "videoNo": "VI568102998803353600",
+            "transcriptions": {"start": 0, "text": "hello"},
+        },
+        "message": "shape changed",
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=payload)
+
+    result = runner(make_config(), httpx.MockTransport(handler))
+
+    assert result["result"] == {
+        "videoNo": "VI568102998803353600",
+        "segments": [],
+        "count": 0,
+    }
+    assert result["raw"] == payload

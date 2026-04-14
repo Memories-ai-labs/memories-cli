@@ -15,6 +15,11 @@ def _response_data(body: Mapping[str, Any]) -> Mapping[str, Any]:
     return data if isinstance(data, Mapping) else {}
 
 
+def _response_list(data: Mapping[str, Any], field: str) -> list[Any]:
+    value = data.get(field)
+    return value if isinstance(value, list) else []
+
+
 def normalize_v1_upload(body: dict[str, Any]) -> dict[str, Any]:
     data = _response_data(body)
     return {
@@ -32,7 +37,7 @@ def normalize_v1_task_submission(body: dict[str, Any]) -> dict[str, Any]:
 
 def normalize_v1_videos(body: dict[str, Any]) -> dict[str, Any]:
     data = _response_data(body)
-    videos = data.get("videos") or []
+    videos = _response_list(data, "videos")
     return {
         "items": videos,
         "videoNos": [
@@ -45,7 +50,7 @@ def normalize_v1_videos(body: dict[str, Any]) -> dict[str, Any]:
 
 def normalize_v1_list_videos(body: dict[str, Any]) -> dict[str, Any]:
     data = _response_data(body)
-    videos = data.get("videos") or []
+    videos = _response_list(data, "videos")
     return {
         "items": videos,
         "page": {
@@ -58,7 +63,7 @@ def normalize_v1_list_videos(body: dict[str, Any]) -> dict[str, Any]:
 
 def normalize_transcriptions(body: dict[str, Any]) -> dict[str, Any]:
     data = _response_data(body)
-    segments = data.get("transcriptions") or []
+    segments = _response_list(data, "transcriptions")
     return {
         "videoNo": data.get("videoNo"),
         "segments": segments,
