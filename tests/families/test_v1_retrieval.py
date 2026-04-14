@@ -89,6 +89,43 @@ def test_v1_download_writes_binary_output_and_prints_metadata(
     assert payload["raw"] is None
 
 
+def test_v1_download_forwards_unique_id_as_query_param(tmp_path: Path) -> None:
+    output_path = tmp_path / "demo.mp4"
+    captured: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["query"] = dict(request.url.params)
+        captured["json"] = json.loads(request.content.decode("utf-8"))
+        return httpx.Response(
+            200,
+            content=b"demo-video",
+            headers={"content-type": "video/mp4"},
+        )
+
+    args = build_parser().parse_args(
+        [
+            "v1",
+            "download",
+            "--video-no",
+            VIDEO_NO,
+            "--output",
+            str(output_path),
+            "--unique-id",
+            "rewind-123",
+        ]
+    )
+
+    result = args.handler(args, make_config(), transport=httpx.MockTransport(handler))
+
+    assert captured["query"] == {"unique_id": "rewind-123"}
+    assert captured["json"] == {"video_no": VIDEO_NO}
+    assert result["request"] == {
+        "videoNo": VIDEO_NO,
+        "outputPath": str(output_path),
+        "uniqueId": "rewind-123",
+    }
+
+
 def test_v1_download_treats_json_bodies_as_api_failures(tmp_path: Path) -> None:
     output_path = tmp_path / "download.mp4"
 
@@ -110,6 +147,43 @@ def test_v1_download_treats_json_bodies_as_api_failures(tmp_path: Path) -> None:
     assert exc_info.value.code == "api_error"
     assert exc_info.value.message == "Video is still processing"
     assert not output_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("command", "path", "fixture_name"),
+    [
+        (
+            "video-transcription",
+            "/serve/api/v1/get_video_transcription",
+            "video_transcription.json",
+        ),
+        (
+            "audio-transcription",
+            "/serve/api/v1/get_audio_transcription",
+            "audio_transcription.json",
+        ),
+    ],
+)
+def test_v1_transcription_commands_forward_unique_id_query_param(
+    command: str, path: str, fixture_name: str
+) -> None:
+    fixture_json = load_fixture(fixture_name)
+    captured: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["path"] = request.url.path
+        captured["query"] = dict(request.url.params)
+        return httpx.Response(200, json=fixture_json)
+
+    args = build_parser().parse_args(
+        ["v1", command, "--video-no", VIDEO_NO, "--unique-id", "rewind-123"]
+    )
+
+    result = args.handler(args, make_config(), transport=httpx.MockTransport(handler))
+
+    assert captured["path"] == path
+    assert captured["query"] == {"video_no": VIDEO_NO, "unique_id": "rewind-123"}
+    assert result["request"] == {"videoNo": VIDEO_NO, "uniqueId": "rewind-123"}
 
 
 @pytest.mark.parametrize(

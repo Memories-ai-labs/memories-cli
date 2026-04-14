@@ -504,14 +504,17 @@ def run_v1_download(
     video_no: str,
     output_path: str,
     config: ResolvedConfig,
+    unique_id: str | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
+    query = {"unique_id": unique_id} if unique_id is not None else None
     response = send_request(
         config,
         family="v1",
         method="POST",
         path="/serve/api/v1/download",
         json_body={"video_no": video_no},
+        query=query,
         output_path=output_path,
         transport=transport,
     )
@@ -520,7 +523,8 @@ def run_v1_download(
 
     return _result_payload(
         command="download",
-        request={"videoNo": video_no, "outputPath": output_path},
+        request=_build_wrapped_request(unique_id=unique_id)
+        | {"videoNo": video_no, "outputPath": output_path},
         normalized={
             "outputPath": response.get("outputPath"),
             "contentType": _content_type(response.get("headers") or {}),
@@ -533,20 +537,25 @@ def run_v1_video_transcription(
     *,
     video_no: str,
     config: ResolvedConfig,
+    unique_id: str | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
+    query = {"video_no": video_no}
+    if unique_id is not None:
+        query["unique_id"] = unique_id
+
     response = send_request(
         config,
         family="v1",
         method="GET",
         path="/serve/api/v1/get_video_transcription",
-        query={"video_no": video_no},
+        query=query,
         transport=transport,
     )
     body = response.get("body")
     return _result_payload(
         command="video-transcription",
-        request={"videoNo": video_no},
+        request=_build_wrapped_request(unique_id=unique_id) | {"videoNo": video_no},
         normalized=normalize_transcriptions(body if isinstance(body, dict) else {}),
         body=body,
     )
@@ -556,20 +565,25 @@ def run_v1_audio_transcription(
     *,
     video_no: str,
     config: ResolvedConfig,
+    unique_id: str | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
+    query = {"video_no": video_no}
+    if unique_id is not None:
+        query["unique_id"] = unique_id
+
     response = send_request(
         config,
         family="v1",
         method="GET",
         path="/serve/api/v1/get_audio_transcription",
-        query={"video_no": video_no},
+        query=query,
         transport=transport,
     )
     body = response.get("body")
     return _result_payload(
         command="audio-transcription",
-        request={"videoNo": video_no},
+        request=_build_wrapped_request(unique_id=unique_id) | {"videoNo": video_no},
         normalized=normalize_transcriptions(body if isinstance(body, dict) else {}),
         body=body,
     )
@@ -729,6 +743,7 @@ def handle_v1_download(
     return run_v1_download(
         video_no=args.video_no,
         output_path=args.output,
+        unique_id=args.unique_id,
         config=config,
         transport=transport,
     )
@@ -741,6 +756,7 @@ def handle_v1_video_transcription(
 ) -> dict[str, Any]:
     return run_v1_video_transcription(
         video_no=args.video_no,
+        unique_id=args.unique_id,
         config=config,
         transport=transport,
     )
@@ -753,6 +769,7 @@ def handle_v1_audio_transcription(
 ) -> dict[str, Any]:
     return run_v1_audio_transcription(
         video_no=args.video_no,
+        unique_id=args.unique_id,
         config=config,
         transport=transport,
     )

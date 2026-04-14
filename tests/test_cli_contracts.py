@@ -48,7 +48,7 @@ def test_main_writes_structured_auth_errors_to_stderr(capsys) -> None:
     assert payload["error"]["details"]["httpStatus"] == 401
 
 
-def test_main_reports_unsupported_commands_as_structured_errors(capsys) -> None:
+def test_main_reports_validation_errors_for_incomplete_download_command(capsys) -> None:
     exit_code = main(["v1", "download"], config_override=make_config())
 
     captured = capsys.readouterr()
@@ -57,10 +57,11 @@ def test_main_reports_unsupported_commands_as_structured_errors(capsys) -> None:
     assert exit_code != 0
     assert captured.out == ""
     assert payload["ok"] is False
-    assert payload["error"]["code"] == "unsupported"
+    assert payload["error"]["code"] == "validation_error"
+    assert "required" in payload["error"]["message"]
 
 
-def test_main_reports_unsupported_commands_without_config(
+def test_main_reports_download_validation_errors_without_config(
     capsys, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("MEMORIES_API_KEY", raising=False)
@@ -75,7 +76,8 @@ def test_main_reports_unsupported_commands_without_config(
     assert exit_code != 0
     assert captured.out == ""
     assert payload["ok"] is False
-    assert payload["error"]["code"] == "unsupported"
+    assert payload["error"]["code"] == "validation_error"
+    assert "required" in payload["error"]["message"]
 
 
 def test_main_reports_unexpected_failures_as_request_errors(capsys) -> None:

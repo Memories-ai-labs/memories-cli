@@ -152,6 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     download_parser = v1_commands.add_parser("download", help="download video")
     download_parser.add_argument("--video-no", required=True)
     download_parser.add_argument("--output", required=True)
+    download_parser.add_argument("--unique-id")
     download_parser.set_defaults(
         handler=handle_v1_download,
         command_name="download",
@@ -161,6 +162,7 @@ def build_parser() -> argparse.ArgumentParser:
         "video-transcription", help="video transcription"
     )
     video_transcription_parser.add_argument("--video-no", required=True)
+    video_transcription_parser.add_argument("--unique-id")
     video_transcription_parser.set_defaults(
         handler=handle_v1_video_transcription,
         command_name="video-transcription",
@@ -170,6 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
         "audio-transcription", help="audio transcription"
     )
     audio_transcription_parser.add_argument("--video-no", required=True)
+    audio_transcription_parser.add_argument("--unique-id")
     audio_transcription_parser.set_defaults(
         handler=handle_v1_audio_transcription,
         command_name="audio-transcription",

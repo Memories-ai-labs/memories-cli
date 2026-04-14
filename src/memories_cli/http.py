@@ -155,9 +155,16 @@ def send_request(
                         _raise_api_error(response, None)
 
                     resolved_output = Path(output_path)
-                    with resolved_output.open("wb") as handle:
-                        for chunk in response.iter_bytes():
-                            handle.write(chunk)
+                    try:
+                        with resolved_output.open("wb") as handle:
+                            for chunk in response.iter_bytes():
+                                handle.write(chunk)
+                    except OSError as exc:
+                        raise CliError(
+                            "validation_error",
+                            f"Unable to write download output at {resolved_output}",
+                            details={"path": str(resolved_output)},
+                        ) from exc
 
                     return {
                         "status": response.status_code,
