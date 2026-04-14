@@ -62,6 +62,11 @@ def test_v1_upload_file_builds_multipart_request_and_preserves_raw_payload(
     assert "upload-123" in str(captured["body"])
     assert result["family"] == "v1"
     assert result["command"] == "upload-file"
+    assert result["request"] == {
+        "filePath": str(video_path),
+        "callback": "https://example.com/callback",
+        "uniqueId": "upload-123",
+    }
     assert result["result"]["videoNo"] == "VI568102998803353600"
     assert result["result"]["videoName"] == "demo.mp4"
     assert result["result"]["videoStatus"] == "UNPARSE"
@@ -110,6 +115,11 @@ def test_v1_upload_url_returns_normalized_upload_fields() -> None:
     }
     assert result["family"] == "v1"
     assert result["command"] == "upload-url"
+    assert result["request"] == {
+        "url": "https://example.com/demo.mp4",
+        "callback": "https://example.com/callback",
+        "uniqueId": "upload-123",
+    }
     assert result["result"]["videoNo"] == "VI568102998803353600"
     assert result["result"]["videoName"] == "demo.mp4"
     assert result["result"]["videoStatus"] == "UNPARSE"

@@ -83,7 +83,7 @@ def _multipart_upload_fields(
 def _upload_result(
     *,
     command: str,
-    path: str,
+    request: dict[str, Any],
     response: dict[str, Any],
 ) -> dict[str, Any]:
     body = response.get("body")
@@ -92,10 +92,31 @@ def _upload_result(
         "ok": True,
         "family": "v1",
         "command": command,
-        "request": {"method": "POST", "path": path},
+        "request": request,
         "result": normalized,
         "raw": body,
     }
+
+
+def _build_wrapped_request(
+    *,
+    url: str | None = None,
+    file_path: str | None = None,
+    callback: str | None = None,
+    unique_id: str | None = None,
+) -> dict[str, Any]:
+    request: dict[str, Any] = {}
+
+    if url is not None:
+        request["url"] = url
+    if file_path is not None:
+        request["filePath"] = file_path
+    if callback is not None:
+        request["callback"] = callback
+    if unique_id is not None:
+        request["uniqueId"] = unique_id
+
+    return request
 
 
 def run_v1_upload_file(
@@ -145,7 +166,11 @@ def run_v1_upload_file(
 
     return _upload_result(
         command="upload-file",
-        path="/serve/api/v1/upload",
+        request=_build_wrapped_request(
+            file_path=file_path,
+            callback=callback,
+            unique_id=unique_id,
+        ),
         response=response,
     )
 
@@ -190,7 +215,11 @@ def run_v1_upload_url(
 
     return _upload_result(
         command="upload-url",
-        path="/serve/api/v1/upload_url",
+        request=_build_wrapped_request(
+            url=url,
+            callback=callback,
+            unique_id=unique_id,
+        ),
         response=response,
     )
 
