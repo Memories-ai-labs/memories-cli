@@ -179,11 +179,11 @@ def send_request(
             retryable=True,
             details={"timeoutMs": config.timeout_ms},
         ) from exc
-    except httpx.HTTPError as exc:
+    except httpx.RequestError as exc:
         raise CliError(
-            "api_error",
+            "request_error",
             "Request failed",
-            retryable=True,
+            retryable=False,
             details={"reason": str(exc)},
         ) from exc
 

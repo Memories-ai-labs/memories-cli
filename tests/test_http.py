@@ -58,6 +58,24 @@ def test_send_request_requires_output_path_for_binary_response() -> None:
     assert exc_info.value.code == "validation_error"
 
 
+def test_send_request_maps_request_layer_failures_to_request_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("dns failed", request=request)
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/get_video_transcription",
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "request_error"
+    assert exc_info.value.retryable is False
+    assert "dns failed" in exc_info.value.details["reason"]
+
+
 @pytest.mark.parametrize(
     ("response", "expected_api_code"),
     [
