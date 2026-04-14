@@ -68,8 +68,16 @@ def _extract_error_message(body: Any, default: str) -> str:
     return default
 
 
-def _is_bodyless_success(response: httpx.Response) -> bool:
-    return response.status_code in {204, 205}
+def _is_bodyless_success(method: str, response: httpx.Response) -> bool:
+    return method.upper() == "HEAD" or response.status_code in {201, 202, 204, 205}
+
+
+def _success_response(response: httpx.Response) -> dict[str, Any]:
+    return {
+        "status": response.status_code,
+        "headers": dict(response.headers),
+        "body": None,
+    }
 
 
 def _raise_api_error(response: httpx.Response, body: Any) -> None:
@@ -89,11 +97,11 @@ def _raise_api_error(response: httpx.Response, body: Any) -> None:
     raise CliError(error_code, message, retryable=retryable, details=details)
 
 
-def _json_body_or_none(response: httpx.Response) -> Any | None:
+def _json_body_or_none(response: httpx.Response, method: str) -> Any | None:
     if not _is_json_response(response):
         return None
 
-    if _is_bodyless_success(response) and not response.content:
+    if _is_bodyless_success(method, response) and not response.content:
         return None
 
     try:
@@ -109,8 +117,8 @@ def _json_body_or_none(response: httpx.Response) -> Any | None:
         ) from exc
 
 
-def _handle_json_response(response: httpx.Response) -> dict[str, Any]:
-    body = _json_body_or_none(response)
+def _handle_json_response(response: httpx.Response, method: str) -> dict[str, Any]:
+    body = _json_body_or_none(response, method)
     api_code = _extract_api_error_code(body)
 
     if response.status_code >= 400 or (
@@ -167,7 +175,7 @@ def send_request(
                 ) as response:
                     if _is_json_response(response):
                         response.read()
-                        return _handle_json_response(response)
+                        return _handle_json_response(response, method)
 
                     if response.status_code >= 400:
                         response.read()
@@ -228,17 +236,13 @@ def send_request(
         ) from exc
 
     if _is_json_response(response):
-        return _handle_json_response(response)
+        return _handle_json_response(response, method)
 
     if response.status_code >= 400:
         _raise_api_error(response, None)
 
-    if _is_bodyless_success(response) and not response.content:
-        return {
-            "status": response.status_code,
-            "headers": dict(response.headers),
-            "body": None,
-        }
+    if _is_bodyless_success(method, response) and not response.content:
+        return _success_response(response)
 
     raise CliError(
         "validation_error",

@@ -61,6 +61,40 @@ def test_send_request_preserves_repeated_query_parameters() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("method", "response"),
+    [
+        pytest.param("POST", httpx.Response(201), id="201-created"),
+        pytest.param(
+            "POST",
+            httpx.Response(202, headers={"content-type": "application/json"}),
+            id="202-accepted-json-header",
+        ),
+        pytest.param("HEAD", httpx.Response(200), id="head-200"),
+    ],
+)
+def test_send_request_accepts_empty_body_success_responses(
+    method: str, response: httpx.Response
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == method
+        return response
+
+    result = send_request(
+        make_config(),
+        family="v1",
+        method=method,
+        path="/serve/api/v1/get_video_transcription",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert result == {
+        "status": response.status_code,
+        "headers": dict(response.headers),
+        "body": None,
+    }
+
+
 def test_send_request_requires_output_path_for_binary_response() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
