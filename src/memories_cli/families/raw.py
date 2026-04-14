@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import httpx
 
@@ -11,11 +11,11 @@ from memories_cli.errors import CliError
 from memories_cli.http import send_request
 
 
-def _parse_query_pairs(values: list[str]) -> dict[str, str] | None:
+def _parse_query_pairs(values: list[str]) -> list[tuple[str, str]] | None:
     if not values:
         return None
 
-    query: dict[str, str] = {}
+    query: list[tuple[str, str]] = []
     for value in values:
         key, separator, item_value = value.partition("=")
         if not separator or not key:
@@ -24,7 +24,7 @@ def _parse_query_pairs(values: list[str]) -> dict[str, str] | None:
                 "Query parameters must use key=value syntax",
                 details={"value": value},
             )
-        query[key] = item_value
+        query.append((key, item_value))
 
     return query
 
@@ -56,7 +56,7 @@ def run_raw_request(
     path: str,
     config: ResolvedConfig,
     json_body: Any | None = None,
-    query: Mapping[str, str] | None = None,
+    query: Mapping[str, str] | Sequence[tuple[str, str]] | None = None,
     files: Any | None = None,
     output_path: str | Path | None = None,
     transport: httpx.BaseTransport | None = None,

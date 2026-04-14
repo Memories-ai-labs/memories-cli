@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from tempfile import mkstemp
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import httpx
 
@@ -134,7 +134,7 @@ def send_request(
     method: str,
     path: str,
     json_body: Any | None = None,
-    query: Mapping[str, str] | None = None,
+    query: Mapping[str, str] | Sequence[tuple[str, str]] | None = None,
     files: Any | None = None,
     output_path: str | Path | None = None,
     transport: httpx.BaseTransport | None = None,

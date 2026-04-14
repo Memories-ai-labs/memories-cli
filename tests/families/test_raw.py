@@ -61,13 +61,15 @@ def test_run_raw_request_uses_v2_base_url_for_relative_paths() -> None:
     )
 
 
-def test_raw_parser_converts_query_pairs_and_loads_json_body(tmp_path) -> None:
+def test_raw_parser_preserves_repeated_query_pairs_and_loads_json_body(
+    tmp_path,
+) -> None:
     payload_path = tmp_path / "payload.json"
     payload_path.write_text(json.dumps({"videoId": "vid-123"}), encoding="utf-8")
     captured: dict[str, object] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        captured["query"] = dict(request.url.params)
+        captured["query"] = list(request.url.params.multi_items())
         captured["json"] = json.loads(request.content.decode("utf-8"))
         return httpx.Response(200, json={"ok": True})
 
@@ -84,7 +86,9 @@ def test_raw_parser_converts_query_pairs_and_loads_json_body(tmp_path) -> None:
             "--query",
             "video_id=vid-123",
             "--query",
-            "lang=en",
+            "tag=one",
+            "--query",
+            "tag=two",
             "--json-file",
             str(payload_path),
         ]
@@ -96,7 +100,11 @@ def test_raw_parser_converts_query_pairs_and_loads_json_body(tmp_path) -> None:
         transport=httpx.MockTransport(handler),
     )
 
-    assert captured["query"] == {"video_id": "vid-123", "lang": "en"}
+    assert captured["query"] == [
+        ("video_id", "vid-123"),
+        ("tag", "one"),
+        ("tag", "two"),
+    ]
     assert captured["json"] == {"videoId": "vid-123"}
     assert result["request"] == {
         "method": "POST",

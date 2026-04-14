@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import httpx
 
@@ -10,8 +10,13 @@ from memories_cli.errors import CliError
 from memories_cli.http import send_request
 
 
+def _response_data(body: Mapping[str, Any]) -> Mapping[str, Any]:
+    data = body.get("data")
+    return data if isinstance(data, Mapping) else {}
+
+
 def normalize_v1_upload(body: dict[str, Any]) -> dict[str, Any]:
-    data = body.get("data") or {}
+    data = _response_data(body)
     return {
         "videoNo": data.get("videoNo"),
         "videoName": data.get("videoName"),
@@ -21,12 +26,12 @@ def normalize_v1_upload(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def normalize_v1_task_submission(body: dict[str, Any]) -> dict[str, Any]:
-    data = body.get("data") or {}
+    data = _response_data(body)
     return {"taskId": data.get("taskId")}
 
 
 def normalize_v1_videos(body: dict[str, Any]) -> dict[str, Any]:
-    data = body.get("data") or {}
+    data = _response_data(body)
     videos = data.get("videos") or []
     return {
         "items": videos,
@@ -39,7 +44,7 @@ def normalize_v1_videos(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def normalize_v1_list_videos(body: dict[str, Any]) -> dict[str, Any]:
-    data = body.get("data") or {}
+    data = _response_data(body)
     videos = data.get("videos") or []
     return {
         "items": videos,
@@ -52,7 +57,7 @@ def normalize_v1_list_videos(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def normalize_transcriptions(body: dict[str, Any]) -> dict[str, Any]:
-    data = body.get("data") or {}
+    data = _response_data(body)
     segments = data.get("transcriptions") or []
     return {
         "videoNo": data.get("videoNo"),

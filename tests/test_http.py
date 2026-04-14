@@ -38,6 +38,29 @@ def test_send_request_uses_raw_api_key_authorization_header() -> None:
     assert result["body"] == {"videoId": "vid-123"}
 
 
+def test_send_request_preserves_repeated_query_parameters() -> None:
+    seen_query: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_query.extend(request.url.params.multi_items())
+        return httpx.Response(200, json={"ok": True})
+
+    send_request(
+        make_config(),
+        family="v1",
+        method="GET",
+        path="/serve/api/v1/get_video_transcription",
+        query=[("video_id", "vid-123"), ("tag", "one"), ("tag", "two")],
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert seen_query == [
+        ("video_id", "vid-123"),
+        ("tag", "one"),
+        ("tag", "two"),
+    ]
+
+
 def test_send_request_requires_output_path_for_binary_response() -> None:
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
