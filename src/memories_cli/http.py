@@ -88,8 +88,15 @@ def _json_body_or_none(response: httpx.Response) -> Any | None:
 
     try:
         return response.json()
-    except ValueError:
-        return None
+    except ValueError as exc:
+        raise CliError(
+            "request_error",
+            "Invalid JSON response",
+            details={
+                "httpStatus": response.status_code,
+                "contentType": response.headers.get("content-type", ""),
+            },
+        ) from exc
 
 
 def _handle_json_response(response: httpx.Response) -> dict[str, Any]:

@@ -22,7 +22,7 @@ def _unsupported_handler(
 ) -> dict[str, Any]:
     del transport
     raise CliError(
-        "unsupported_command",
+        "unsupported",
         f"Command is not implemented: {getattr(args, 'command_name', None)}",
         details={"command": getattr(args, "command_name", None)},
     )
@@ -140,7 +140,7 @@ def main(
     except Exception as error:
         emit_error(
             CliError(
-                "internal_error",
+                "request_error",
                 "Unexpected error",
                 details={"type": type(error).__name__},
             ).to_payload()

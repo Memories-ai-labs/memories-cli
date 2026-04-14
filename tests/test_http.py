@@ -149,6 +149,32 @@ def test_send_request_raises_api_error_for_non_success_json_body() -> None:
     assert exc_info.value.details["apiCode"] == "0500"
 
 
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"not-json"],
+)
+def test_send_request_rejects_malformed_json_responses(content: bytes) -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=content,
+            headers={"content-type": "application/json"},
+        )
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/get_video_transcription",
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "request_error"
+    assert exc_info.value.details["httpStatus"] == 200
+    assert exc_info.value.details["contentType"] == "application/json"
+
+
 def test_send_request_raises_api_error_for_json_download_failure(
     tmp_path: Path,
 ) -> None:

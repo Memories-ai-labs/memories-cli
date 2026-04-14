@@ -55,7 +55,34 @@ def test_main_reports_unsupported_commands_as_structured_errors(capsys) -> None:
     assert exit_code != 0
     assert captured.out == ""
     assert payload["ok"] is False
-    assert payload["error"]["code"] == "unsupported_command"
+    assert payload["error"]["code"] == "unsupported"
+
+
+def test_main_reports_unexpected_failures_as_request_errors(capsys) -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        raise RuntimeError("boom")
+
+    exit_code = main(
+        [
+            "raw",
+            "request",
+            "--family",
+            "v1",
+            "--method",
+            "GET",
+            "--path",
+            "/serve/api/v1/get_video_transcription",
+        ],
+        config_override=make_config(),
+        transport=httpx.MockTransport(handler),
+    )
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.err)
+
+    assert exit_code != 0
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "request_error"
 
 
 def test_main_returns_zero_and_keeps_stderr_clean_on_success(capsys) -> None:
