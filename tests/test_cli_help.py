@@ -56,5 +56,9 @@ def test_raw_request_help_lists_paths_and_payload_flags():
 
     assert "/serve/api/v1/get_video_transcription" in help_text
     assert "/youtube/video/metadata" in help_text
-    assert "--query" in help_text
-    assert "--json-file" in help_text
+    assert "--family" in help_text
+    assert "--method" in help_text
+    assert "--path" in help_text
+    assert "--query key=value" in help_text
+    assert "--json-file <PATH>" in help_text
+    assert "--output <FILE>" in help_text

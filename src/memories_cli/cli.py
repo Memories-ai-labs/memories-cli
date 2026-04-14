@@ -97,9 +97,11 @@ def build_parser() -> argparse.ArgumentParser:
     request_parser.add_argument("--family", choices=("v1", "v2"), required=True)
     request_parser.add_argument("--method", required=True)
     request_parser.add_argument("--path", required=True)
-    request_parser.add_argument("--query", action="append", default=[])
-    request_parser.add_argument("--json-file")
-    request_parser.add_argument("--output")
+    request_parser.add_argument(
+        "--query", action="append", default=[], metavar="key=value"
+    )
+    request_parser.add_argument("--json-file", metavar="<PATH>")
+    request_parser.add_argument("--output", metavar="<FILE>")
     request_parser.set_defaults(handler=_stub_handler, command_name="raw request")
 
     return parser
