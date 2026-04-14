@@ -1,35 +1,50 @@
 from __future__ import annotations
 
-import shlex
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 
-def test_readme_install_command_generates_memories_help_entry_point() -> None:
+def test_readme_install_command_generates_memories_help_entry_point(
+    tmp_path: Path,
+) -> None:
     package_root = Path(__file__).resolve().parents[1]
     repo_root = package_root.parents[1]
-    python = Path(sys.executable)
-    memories = python.with_name("memories")
     readme = (package_root / "README.md").read_text(encoding="utf-8")
     install_command = next(
         line.strip()
         for line in readme.splitlines()
         if line.strip().startswith("python3 -m pip install -e ")
     )
-    shell_install_command = install_command.replace(
-        "python3", shlex.quote(str(python)), 1
+    venv_dir = tmp_path / "packaging-venv"
+    create_venv = subprocess.run(
+        [sys.executable, "-m", "venv", str(venv_dir)],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
     )
+
+    assert create_venv.returncode == 0, create_venv.stderr or create_venv.stdout
+
+    bin_dir = venv_dir / "bin"
+    memories = bin_dir / "memories"
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+    env["VIRTUAL_ENV"] = str(venv_dir)
 
     install = subprocess.run(
         [
             "zsh",
             "-fc",
-            f"{shell_install_command} --no-deps",
+            install_command,
         ],
         cwd=repo_root,
         capture_output=True,
         text=True,
+        env=env,
         check=False,
     )
 
@@ -41,6 +56,7 @@ def test_readme_install_command_generates_memories_help_entry_point() -> None:
         cwd=package_root,
         capture_output=True,
         text=True,
+        env=env,
         check=False,
     )
 
