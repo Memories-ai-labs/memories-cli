@@ -12,6 +12,7 @@ _API_ERROR_CODES = {
     "0401": "auth_error",
     "0429": "api_error",
 }
+_SUCCESS_API_CODE = "0000"
 _HTTP_ERROR_CODES = {
     401: "auth_error",
     404: "not_found",
@@ -95,7 +96,9 @@ def _handle_json_response(response: httpx.Response) -> dict[str, Any]:
     body = _json_body_or_none(response)
     api_code = _extract_api_error_code(body)
 
-    if response.status_code >= 400 or api_code in _API_ERROR_CODES:
+    if response.status_code >= 400 or (
+        api_code is not None and api_code != _SUCCESS_API_CODE
+    ):
         _raise_api_error(response, body)
 
     return {

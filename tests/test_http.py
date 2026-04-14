@@ -130,6 +130,25 @@ def test_send_request_marks_rate_limits_as_retryable(
     assert exc_info.value.details.get("apiCode") == expected_api_code
 
 
+def test_send_request_raises_api_error_for_non_success_json_body() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"code": "0500", "message": "Server error"})
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/get_video_transcription",
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "api_error"
+    assert exc_info.value.retryable is False
+    assert exc_info.value.details["httpStatus"] == 200
+    assert exc_info.value.details["apiCode"] == "0500"
+
+
 def test_send_request_raises_api_error_for_json_download_failure(
     tmp_path: Path,
 ) -> None:
