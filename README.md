@@ -4,15 +4,17 @@ JSON-first Python CLI for the memories.ai v1, v2, and raw HTTP workflows.
 
 ## Install
 
-From the repo root:
+From the repo root, create and activate a virtualenv first. This avoids macOS/Homebrew `python3` environments where global `pip install` is externally managed:
 
 ```sh
+python3 -m venv .venv
+source .venv/bin/activate
 python3 -m pip install -e "tools/memories-cli[dev]"
 ```
 
 ## Test
 
-From the repo root:
+With the virtualenv still active, run:
 
 ```sh
 python3 -m pytest tools/memories-cli/tests -q

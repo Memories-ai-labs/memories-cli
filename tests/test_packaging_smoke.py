@@ -6,6 +6,17 @@ import sys
 from pathlib import Path
 
 
+def test_readme_documents_virtualenv_install_and_test_flow() -> None:
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert "python3 -m venv .venv" in readme
+    assert "source .venv/bin/activate" in readme
+    assert 'python3 -m pip install -e "tools/memories-cli[dev]"' in readme
+    assert "python3 -m pytest tools/memories-cli/tests -q" in readme
+
+
 def test_readme_install_command_generates_memories_help_entry_point(
     tmp_path: Path,
 ) -> None:
@@ -50,6 +61,18 @@ def test_readme_install_command_generates_memories_help_entry_point(
 
     assert install.returncode == 0, install.stderr or install.stdout
     assert memories.exists()
+
+    pytest_result = subprocess.run(
+        [str(bin_dir / "python"), "-m", "pytest", "--version"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+    assert pytest_result.returncode == 0, pytest_result.stderr or pytest_result.stdout
+    assert "pytest " in pytest_result.stdout
 
     help_result = subprocess.run(
         [str(memories), "--help"],
