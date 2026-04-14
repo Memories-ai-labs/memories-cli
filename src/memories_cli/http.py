@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
+from tempfile import mkstemp
 from typing import Any, Mapping
 
 import httpx
@@ -116,6 +118,16 @@ def _handle_json_response(response: httpx.Response) -> dict[str, Any]:
     }
 
 
+def _cleanup_temporary_output(path: Path | None) -> None:
+    if path is None:
+        return
+
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def send_request(
     config: ResolvedConfig,
     family: str,
@@ -155,20 +167,30 @@ def send_request(
                         _raise_api_error(response, None)
 
                     resolved_output = Path(output_path)
+                    temporary_output: Path | None = None
                     try:
-                        with resolved_output.open("wb") as handle:
+                        descriptor, temporary_name = mkstemp(
+                            dir=str(resolved_output.parent),
+                            prefix=f".{resolved_output.name}.",
+                            suffix=".tmp",
+                        )
+                        os.close(descriptor)
+                        temporary_output = Path(temporary_name)
+
+                        with temporary_output.open("wb") as handle:
                             for chunk in response.iter_bytes():
                                 handle.write(chunk)
+                        temporary_output.replace(resolved_output)
                     except OSError as exc:
-                        try:
-                            resolved_output.unlink(missing_ok=True)
-                        except OSError:
-                            pass
+                        _cleanup_temporary_output(temporary_output)
                         raise CliError(
                             "validation_error",
                             f"Unable to write download output at {resolved_output}",
                             details={"path": str(resolved_output)},
                         ) from exc
+                    except Exception:
+                        _cleanup_temporary_output(temporary_output)
+                        raise
 
                     return {
                         "status": response.status_code,

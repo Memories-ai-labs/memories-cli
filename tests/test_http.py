@@ -262,7 +262,8 @@ def test_send_request_maps_download_output_write_failures_to_validation_error(
     original_open = Path.open
 
     def failing_open(self: Path, *args: object, **kwargs: object):
-        if self == output_path:
+        mode = args[0] if args else kwargs.get("mode")
+        if self.parent == tmp_path and self != output_path and mode == "wb":
             raise OSError("disk full")
         return original_open(self, *args, **kwargs)
 
@@ -288,6 +289,40 @@ def test_send_request_maps_download_output_write_failures_to_validation_error(
     assert exc_info.value.code == "validation_error"
     assert exc_info.value.message == f"Unable to write download output at {output_path}"
     assert exc_info.value.details == {"path": str(output_path)}
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_send_request_removes_partial_temp_file_after_stream_failure(
+    tmp_path: Path,
+) -> None:
+    output_path = tmp_path / "download.bin"
+
+    class FailingStream(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b"partial"
+            raise httpx.ReadError("stream broke")
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            stream=FailingStream(),
+            headers={"content-type": "application/octet-stream"},
+        )
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/download_video",
+            output_path=output_path,
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "request_error"
+    assert "stream broke" in exc_info.value.details["reason"]
+    assert not output_path.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_send_request_removes_partial_download_file_after_midstream_write_failure(
@@ -312,7 +347,8 @@ def test_send_request_removes_partial_download_file_after_midstream_write_failur
             raise OSError("disk full")
 
     def failing_open(self: Path, *args: object, **kwargs: object):
-        if self == output_path:
+        mode = args[0] if args else kwargs.get("mode")
+        if self.parent == tmp_path and self != output_path and mode == "wb":
             return FailingWriter(self)
         return original_open(self, *args, **kwargs)
 
@@ -339,3 +375,58 @@ def test_send_request_removes_partial_download_file_after_midstream_write_failur
     assert exc_info.value.message == f"Unable to write download output at {output_path}"
     assert exc_info.value.details == {"path": str(output_path)}
     assert not output_path.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_send_request_preserves_existing_destination_file_on_write_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output_path = tmp_path / "download.bin"
+    output_path.write_bytes(b"existing-data")
+    original_open = Path.open
+
+    class FailingWriter:
+        def __init__(self, path: Path) -> None:
+            self._handle = original_open(path, "wb")
+
+        def __enter__(self) -> "FailingWriter":
+            return self
+
+        def __exit__(self, exc_type, exc, tb) -> None:
+            self._handle.close()
+
+        def write(self, data: bytes) -> int:
+            self._handle.write(data[:4])
+            self._handle.flush()
+            raise OSError("disk full")
+
+    def failing_open(self: Path, *args: object, **kwargs: object):
+        mode = args[0] if args else kwargs.get("mode")
+        if self.parent == tmp_path and self != output_path and mode == "wb":
+            return FailingWriter(self)
+        return original_open(self, *args, **kwargs)
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b"binary-data",
+            headers={"content-type": "application/octet-stream"},
+        )
+
+    monkeypatch.setattr(Path, "open", failing_open)
+
+    with pytest.raises(CliError) as exc_info:
+        send_request(
+            make_config(),
+            family="v1",
+            method="GET",
+            path="/serve/api/v1/download_video",
+            output_path=output_path,
+            transport=httpx.MockTransport(handler),
+        )
+
+    assert exc_info.value.code == "validation_error"
+    assert exc_info.value.message == f"Unable to write download output at {output_path}"
+    assert exc_info.value.details == {"path": str(output_path)}
+    assert output_path.read_bytes() == b"existing-data"
+    assert list(tmp_path.iterdir()) == [output_path]
