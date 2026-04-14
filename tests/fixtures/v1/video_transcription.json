@@ -1,0 +1,19 @@
+{
+  "message": "Success",
+  "data": {
+    "videoNo": "VI568102998803353600",
+    "transcriptions": [
+      {
+        "startTime": 0.0,
+        "endTime": 1.4,
+        "text": "Welcome back to Rewind."
+      },
+      {
+        "startTime": 1.4,
+        "endTime": 3.2,
+        "text": "Here are the highlights from the clip."
+      }
+    ]
+  },
+  "requestId": "req-video-transcription-123"
+}

@@ -51,6 +51,16 @@ def normalize_v1_list_videos(body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def normalize_transcriptions(body: dict[str, Any]) -> dict[str, Any]:
+    data = body.get("data") or {}
+    segments = data.get("transcriptions") or []
+    return {
+        "videoNo": data.get("videoNo"),
+        "segments": segments,
+        "count": len(segments),
+    }
+
+
 def _build_upload_fields(
     *,
     callback: str | None = None,
@@ -175,6 +185,28 @@ def _build_wrapped_request(
         request["taskId"] = task_id
 
     return request
+
+
+def _content_type(headers: dict[str, Any]) -> str | None:
+    return headers.get("content-type") or headers.get("Content-Type")
+
+
+def _raise_download_json_error(response: dict[str, Any]) -> None:
+    body = response.get("body")
+    message = "Download returned JSON instead of binary content"
+    if isinstance(body, dict):
+        for field in ("message", "msg", "error"):
+            value = body.get(field)
+            if isinstance(value, str) and value:
+                message = value
+                break
+
+    details: dict[str, Any] = {"httpStatus": response.get("status")}
+    content_type = _content_type(response.get("headers") or {})
+    if content_type is not None:
+        details["contentType"] = content_type
+
+    raise CliError("api_error", message, details=details)
 
 
 def _build_task_submission_body(
@@ -467,6 +499,116 @@ def run_v1_list_videos(
     )
 
 
+def run_v1_download(
+    *,
+    video_no: str,
+    output_path: str,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    response = send_request(
+        config,
+        family="v1",
+        method="POST",
+        path="/serve/api/v1/download",
+        json_body={"video_no": video_no},
+        output_path=output_path,
+        transport=transport,
+    )
+    if response.get("body") is not None:
+        _raise_download_json_error(response)
+
+    return _result_payload(
+        command="download",
+        request={"videoNo": video_no, "outputPath": output_path},
+        normalized={
+            "outputPath": response.get("outputPath"),
+            "contentType": _content_type(response.get("headers") or {}),
+        },
+        body=None,
+    )
+
+
+def run_v1_video_transcription(
+    *,
+    video_no: str,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    response = send_request(
+        config,
+        family="v1",
+        method="GET",
+        path="/serve/api/v1/get_video_transcription",
+        query={"video_no": video_no},
+        transport=transport,
+    )
+    body = response.get("body")
+    return _result_payload(
+        command="video-transcription",
+        request={"videoNo": video_no},
+        normalized=normalize_transcriptions(body if isinstance(body, dict) else {}),
+        body=body,
+    )
+
+
+def run_v1_audio_transcription(
+    *,
+    video_no: str,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    response = send_request(
+        config,
+        family="v1",
+        method="GET",
+        path="/serve/api/v1/get_audio_transcription",
+        query={"video_no": video_no},
+        transport=transport,
+    )
+    body = response.get("body")
+    return _result_payload(
+        command="audio-transcription",
+        request={"videoNo": video_no},
+        normalized=normalize_transcriptions(body if isinstance(body, dict) else {}),
+        body=body,
+    )
+
+
+def run_v1_delete_videos(
+    *,
+    video_nos: list[str],
+    yes: bool,
+    config: ResolvedConfig,
+    unique_id: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    if not yes:
+        raise CliError(
+            "validation_error",
+            "delete-videos requires --yes",
+            details={"videoNos": video_nos},
+        )
+
+    query = {"unique_id": unique_id} if unique_id is not None else None
+    response = send_request(
+        config,
+        family="v1",
+        method="POST",
+        path="/serve/api/v1/delete_videos",
+        json_body=video_nos,
+        query=query,
+        transport=transport,
+    )
+    body = response.get("body")
+    return _result_payload(
+        command="delete-videos",
+        request=_build_wrapped_request(unique_id=unique_id) | {"videoNos": video_nos},
+        normalized={"deletedVideoNos": video_nos, "uniqueId": unique_id},
+        body=body,
+    )
+
+
 def handle_v1_upload_file(
     args: Any,
     config: ResolvedConfig,
@@ -574,6 +716,57 @@ def handle_v1_list_videos(
     return run_v1_list_videos(
         page_no=args.page_no,
         page_size=args.page_size,
+        config=config,
+        transport=transport,
+    )
+
+
+def handle_v1_download(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    return run_v1_download(
+        video_no=args.video_no,
+        output_path=args.output,
+        config=config,
+        transport=transport,
+    )
+
+
+def handle_v1_video_transcription(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    return run_v1_video_transcription(
+        video_no=args.video_no,
+        config=config,
+        transport=transport,
+    )
+
+
+def handle_v1_audio_transcription(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    return run_v1_audio_transcription(
+        video_no=args.video_no,
+        config=config,
+        transport=transport,
+    )
+
+
+def handle_v1_delete_videos(
+    args: Any,
+    config: ResolvedConfig,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    return run_v1_delete_videos(
+        video_nos=args.video_nos,
+        yes=args.yes,
+        unique_id=args.unique_id,
         config=config,
         transport=transport,
     )

@@ -1,0 +1,8 @@
+{
+  "message": "Success",
+  "data": {
+    "deleted": 2,
+    "status": "accepted"
+  },
+  "requestId": "req-delete-videos-123"
+}

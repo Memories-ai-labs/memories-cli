@@ -8,7 +8,11 @@ from memories_cli.config import load_file_config, resolve_config
 from memories_cli.errors import CliError
 from memories_cli.families import handle_raw_request
 from memories_cli.families.v1 import (
+    handle_v1_audio_transcription,
+    handle_v1_delete_videos,
+    handle_v1_download,
     handle_v1_list_videos,
+    handle_v1_video_transcription,
     handle_v1_upload_creator,
     handle_v1_upload_file,
     handle_v1_upload_hashtag,
@@ -145,13 +149,42 @@ def build_parser() -> argparse.ArgumentParser:
         command_name="list-videos",
     )
 
-    for name in [
-        "download",
-        "video-transcription",
-        "audio-transcription",
-        "delete-videos",
-    ]:
-        _add_leaf(v1_commands, name, f"v1 {name}")
+    download_parser = v1_commands.add_parser("download", help="download video")
+    download_parser.add_argument("--video-no", required=True)
+    download_parser.add_argument("--output", required=True)
+    download_parser.set_defaults(
+        handler=handle_v1_download,
+        command_name="download",
+    )
+
+    video_transcription_parser = v1_commands.add_parser(
+        "video-transcription", help="video transcription"
+    )
+    video_transcription_parser.add_argument("--video-no", required=True)
+    video_transcription_parser.set_defaults(
+        handler=handle_v1_video_transcription,
+        command_name="video-transcription",
+    )
+
+    audio_transcription_parser = v1_commands.add_parser(
+        "audio-transcription", help="audio transcription"
+    )
+    audio_transcription_parser.add_argument("--video-no", required=True)
+    audio_transcription_parser.set_defaults(
+        handler=handle_v1_audio_transcription,
+        command_name="audio-transcription",
+    )
+
+    delete_videos_parser = v1_commands.add_parser("delete-videos", help="delete videos")
+    delete_videos_parser.add_argument(
+        "--video-no", dest="video_nos", action="append", required=True
+    )
+    delete_videos_parser.add_argument("--unique-id")
+    delete_videos_parser.add_argument("--yes", action="store_true")
+    delete_videos_parser.set_defaults(
+        handler=handle_v1_delete_videos,
+        command_name="delete-videos",
+    )
 
     v2_parser = families.add_parser("v2", help="v2 endpoints")
     v2_groups = v2_parser.add_subparsers(dest="v2_group", required=True)
