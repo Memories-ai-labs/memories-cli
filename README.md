@@ -1,48 +1,129 @@
 # memories-cli
 
-JSON-first CLI for the memories.ai Video Intelligence API and model gateway.
+JSON-first Python CLI for the memories.ai v1, v2, and raw HTTP workflows.
 
-## Install And Test
+## Install
+
+From the repo root:
 
 ```sh
-npm install --prefix tools/memories-cli
-npm test --prefix tools/memories-cli
+python3 -m pip install -e tools/memories-cli[dev]
 ```
 
-## Environment
+## Test
+
+From the repo root:
+
+```sh
+python3 -m pytest tools/memories-cli/tests -q
+```
+
+## Configuration
 
 - `MEMORIES_API_KEY`: required
-- `MEMORIES_BASE_URL`: optional override for Video Intelligence API requests
-- `MEMORIES_MODEL_GATEWAY_BASE_URL`: optional override for chat/model-gateway requests
-- `MEMORIES_TIMEOUT_MS`: optional request timeout in milliseconds
-- `MEMORIES_POLL_INTERVAL_MS`: optional async polling interval in milliseconds
+- `MEMORIES_V1_BASE_URL`: optional override, defaults to `https://api.memories.ai`
+- `MEMORIES_V2_BASE_URL`: optional override, defaults to `https://mavi-backend.memories.ai/serve/api/v2`
+- `MEMORIES_TIMEOUT_MS`: optional override, defaults to `30000`
 
-## Commands
+The CLI also reads `~/.openclaw/memories/config.json` when present.
 
-- `memories upload --video-url <URL>`
-- `memories transcribe submit --video-id <VIDEO_ID>`
-- `memories transcribe status --task-id <TASK_ID>`
-- `memories transcribe wait --task-id <TASK_ID>`
-- `memories embeddings text --text <TEXT>`
-- `memories embeddings image ...`
-- `memories embeddings video ...`
-- `memories chat --model <MODEL> --prompt <TEXT>`
-- `memories social <kind> ...`
-- `memories scraper <kind> ...`
-- `memories api request <METHOD> <PATH> [--output <FILE>]`
+## Help
 
-## Error Contract
+```sh
+memories --help
+memories v1 --help
+memories v2 --help
+memories raw request --help
+```
 
-Failures print JSON to `stderr` with this shape:
+## Examples
+
+V1 upload:
+
+```sh
+memories v1 upload-url \
+  --url https://example.com/demo.mp4 \
+  --callback https://example.com/callback \
+  --unique-id upload-123
+```
+
+V1 download:
+
+```sh
+memories v1 download \
+  --video-no VI568102998803353600 \
+  --output ./demo.mp4
+```
+
+V2 transcription:
+
+```sh
+memories v2 transcribe sync-audio \
+  --asset-id asset-123
+```
+
+V2 social:
+
+```sh
+memories v2 social metadata \
+  --platform youtube \
+  --video-url https://youtube.com/watch?v=1 \
+  --channel memories.ai
+```
+
+Raw request:
+
+```sh
+memories raw request \
+  --family v1 \
+  --method GET \
+  --path /serve/api/v1/get_video_transcription \
+  --query video_no=VI568102998803353600
+```
+
+`delete-videos` is destructive and requires explicit confirmation:
+
+```sh
+memories v1 delete-videos \
+  --video-no VI568102998803353600 \
+  --yes
+```
+
+## JSON Contract
+
+Successful commands print one JSON object to `stdout` and exit `0`:
+
+```json
+{
+  "ok": true,
+  "family": "v1",
+  "command": "upload-url",
+  "request": {
+    "url": "https://example.com/demo.mp4",
+    "callback": "https://example.com/callback",
+    "uniqueId": "upload-123"
+  },
+  "result": {
+    "videoNo": "VI568102998803353600"
+  },
+  "raw": {
+    "message": "Success"
+  }
+}
+```
+
+Failed commands print one JSON object to `stderr` and exit non-zero:
 
 ```json
 {
   "ok": false,
   "error": {
-    "code": "timeout",
-    "message": "Polling timed out before the task completed",
-    "retryable": true,
+    "code": "validation_error",
+    "message": "the following arguments are required: --video-no",
+    "retryable": false,
     "details": {}
   }
 }
 ```
+
+`raw` contains the original API response body when the server returns JSON. Binary download commands report structured metadata in `result` and set `raw` to `null`.
