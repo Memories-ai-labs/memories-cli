@@ -16,10 +16,15 @@ from memories_cli.release_helpers import (
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 INSTALL_SCRIPT = PACKAGE_ROOT / "install.sh"
 REPO_SLUG = "Memories-ai-labs/luci-oc-skills"
+FIXTURE_BINARY = "#!/bin/sh\nprintf 'fixture-help\\n'\n"
 
 
 def _run_installer(
-    tmp_path: Path, *, base_url: str, args: list[str] | None = None
+    tmp_path: Path,
+    *,
+    base_url: str,
+    args: list[str] | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     command = ["sh", str(INSTALL_SCRIPT), *(args or [])]
     env = {
@@ -29,6 +34,8 @@ def _run_installer(
         "MEMORIES_INSTALL_UNAME_S": "Linux",
         "MEMORIES_INSTALL_UNAME_M": "x86_64",
     }
+    if extra_env:
+        env.update(extra_env)
     return subprocess.run(
         command,
         cwd=PACKAGE_ROOT,
@@ -51,7 +58,7 @@ def _write_release_files(root: Path, *, tag: str, platform: str) -> None:
 
     staging_dir.mkdir(parents=True, exist_ok=True)
     download_dir.mkdir(parents=True, exist_ok=True)
-    binary_path.write_text("#!/bin/sh\nprintf 'fixture-help\\n'\n", encoding="utf-8")
+    binary_path.write_text(FIXTURE_BINARY, encoding="utf-8")
     binary_path.chmod(0o755)
 
     with tarfile.open(archive_path, "w:gz") as archive:
@@ -68,13 +75,24 @@ def _start_release_server(
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
             latest_path = f"/{REPO_SLUG}/releases/latest"
+            releases_path = f"/{REPO_SLUG}/releases"
             tag_path = f"/{REPO_SLUG}/releases/tag/{latest_tag}"
             download_prefix = f"/{REPO_SLUG}/releases/download/"
 
             if path == latest_path:
+                redirect_path = releases_path if latest_tag == "releases" else tag_path
                 self.send_response(302)
-                self.send_header("Location", tag_path)
+                self.send_header("Location", redirect_path)
                 self.end_headers()
+                return
+
+            if path == releases_path:
+                body = b"releases"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
                 return
 
             if path == tag_path:
@@ -185,3 +203,168 @@ def test_install_script_rejects_checksum_mismatch(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert f"Checksum verification failed for {archive_name}" in result.stderr
+
+
+def test_install_script_accepts_explicit_version_without_prefix(tmp_path: Path) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+
+    _write_release_files(tmp_path, tag=tag, platform=platform)
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--version", "0.1.0", "--bin-dir", str(bin_dir)],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert "Installed memories 0.1.0 (linux-x64)" in result.stdout
+
+
+def test_install_script_rejects_unsupported_platform(tmp_path: Path) -> None:
+    base_url, server, thread = _start_release_server(
+        tmp_path, latest_tag=f"{TAG_PREFIX}0.1.0"
+    )
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            extra_env={
+                "MEMORIES_INSTALL_UNAME_S": "Linux",
+                "MEMORIES_INSTALL_UNAME_M": "arm64",
+            },
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert "Supported targets: darwin-arm64, darwin-x64, linux-x64" in result.stderr
+
+
+def test_install_script_fails_when_requested_version_does_not_exist(
+    tmp_path: Path,
+) -> None:
+    available_tag = f"{TAG_PREFIX}0.1.0"
+
+    _write_release_files(tmp_path, tag=available_tag, platform="linux-x64")
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=available_tag)
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--version", "0.9.9"],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert "Release memories-cli-v0.9.9 does not exist" in result.stderr
+
+
+def test_install_script_fails_when_no_release_has_been_published(
+    tmp_path: Path,
+) -> None:
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag="releases")
+
+    try:
+        result = _run_installer(tmp_path, base_url=base_url)
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert "No published memories-cli releases exist yet" in result.stderr
+
+
+def test_install_script_requires_force_to_replace_existing_binary(
+    tmp_path: Path,
+) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+    installed_binary = bin_dir / "memories"
+
+    _write_release_files(tmp_path, tag=tag, platform=platform)
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    installed_binary.write_text("old-content\n", encoding="utf-8")
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir)],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert "rerun with --force" in result.stderr
+    assert installed_binary.read_text(encoding="utf-8") == "old-content\n"
+
+
+def test_install_script_force_replaces_existing_binary(tmp_path: Path) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+    installed_binary = bin_dir / "memories"
+
+    _write_release_files(tmp_path, tag=tag, platform=platform)
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    installed_binary.write_text("old-content\n", encoding="utf-8")
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir), "--force"],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert installed_binary.read_text(encoding="utf-8") == FIXTURE_BINARY
+
+
+def test_install_script_fails_when_checksum_entry_is_missing(tmp_path: Path) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    checksum_path = (
+        tmp_path / REPO_SLUG / "releases" / "download" / tag / "sha256sums.txt"
+    )
+
+    _write_release_files(tmp_path, tag=tag, platform=platform)
+    checksum_path.write_text("", encoding="utf-8")
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+
+    try:
+        result = _run_installer(tmp_path, base_url=base_url)
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert (
+        "Checksum entry for memories-v0.1.0-linux-x64.tar.gz is missing"
+        in result.stderr
+    )

@@ -5,9 +5,11 @@ REPO_SLUG="${MEMORIES_INSTALL_REPO:-Memories-ai-labs/luci-oc-skills}"
 GITHUB_BASE_URL="${MEMORIES_INSTALL_GITHUB_BASE_URL:-https://github.com}"
 BIN_DIR=''
 TMP_DIR=''
+REQUESTED_TAG=''
+FORCE=0
 
 usage() {
-  printf '%s\n' 'usage: sh install.sh [--bin-dir PATH] [--help]'
+  printf '%s\n' 'usage: sh install.sh [--version VERSION] [--bin-dir PATH] [--force] [--help]'
 }
 
 fail() {
@@ -67,6 +69,23 @@ detect_platform() {
   esac
 }
 
+normalize_tag() {
+  value=$1
+
+  if [ -z "$value" ]; then
+    fail 'Release version cannot be blank'
+  fi
+
+  case "$value" in
+    memories-cli-v*)
+      printf '%s\n' "$value"
+      ;;
+    *)
+      printf '%s\n' "memories-cli-v${value}"
+      ;;
+  esac
+}
+
 resolve_latest_tag() {
   latest_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases/latest"
 
@@ -96,6 +115,15 @@ resolve_latest_tag() {
   printf '%s\n' "$release_tag"
 }
 
+ensure_release_tag_exists() {
+  tag=$1
+  tag_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases/tag/${tag}"
+
+  if ! curl -fsSL -o /dev/null "$tag_url"; then
+    fail "Release ${tag} does not exist"
+  fi
+}
+
 select_checksum_cmd() {
   if command -v shasum >/dev/null 2>&1; then
     printf '%s\n' 'shasum'
@@ -118,7 +146,7 @@ verify_archive_checksum() {
   expected_checksum=$(awk -v archive_name="$archive_name" '$2 == archive_name { print $1; exit }' "$checksum_path")
 
   if [ -z "$expected_checksum" ]; then
-    fail "Missing checksum entry for ${archive_name}"
+    fail "Checksum entry for ${archive_name} is missing"
   fi
 
   case "$checksum_cmd" in
@@ -140,12 +168,23 @@ verify_archive_checksum() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --version)
+      if [ $# -lt 2 ]; then
+        fail 'Missing value for --version'
+      fi
+      REQUESTED_TAG=$(normalize_tag "$2")
+      shift 2
+      ;;
     --bin-dir)
       if [ $# -lt 2 ]; then
         fail 'Missing value for --bin-dir'
       fi
       BIN_DIR=$2
       shift 2
+      ;;
+    --force)
+      FORCE=1
+      shift
       ;;
     --help)
       usage
@@ -167,7 +206,12 @@ require_cmd mktemp
 require_cmd awk
 
 platform=$(detect_platform)
-release_tag=$(resolve_latest_tag)
+if [ -n "$REQUESTED_TAG" ]; then
+  release_tag=$REQUESTED_TAG
+  ensure_release_tag_exists "$release_tag"
+else
+  release_tag=$(resolve_latest_tag)
+fi
 version=${release_tag#memories-cli-v}
 archive_root="memories-v${version}-${platform}"
 archive_name="${archive_root}.tar.gz"
@@ -203,7 +247,13 @@ fi
 
 target_path="${BIN_DIR}/memories"
 if [ -e "$target_path" ]; then
-  fail "Target already exists at ${target_path}; rerun after removing it"
+  if [ "$FORCE" != '1' ]; then
+    fail "Destination ${target_path} already exists; rerun with --force to replace it"
+  fi
+
+  if ! rm -f "$target_path"; then
+    fail "Failed to remove existing ${target_path}"
+  fi
 fi
 
 if ! cp "$source_path" "$target_path"; then
