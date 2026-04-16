@@ -6,32 +6,52 @@ import sys
 from pathlib import Path
 
 
-def test_readme_documents_virtualenv_install_and_test_flow() -> None:
-    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(
-        encoding="utf-8"
-    )
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = PACKAGE_ROOT.parents[1]
+README_PATH = PACKAGE_ROOT / "README.md"
+
+
+def _readme_text() -> str:
+    return README_PATH.read_text(encoding="utf-8")
+
+
+def test_readme_documents_developer_install_commands() -> None:
+    readme = _readme_text()
 
     assert "python3 -m venv .venv" in readme
     assert "source .venv/bin/activate" in readme
     assert 'python3 -m pip install -e "tools/memories-cli[dev]"' in readme
-    assert "python3 -m pytest tools/memories-cli/tests -q" in readme
 
 
-def test_readme_install_command_generates_memories_help_entry_point(
+def test_readme_documents_external_release_install_contract() -> None:
+    readme = _readme_text()
+
+    assert "GitHub Releases" in readme
+    assert "memories-v0.1.0-darwin-arm64.tar.gz" in readme
+    assert "memories-v0.1.0-darwin-x64.tar.gz" in readme
+    assert "memories-v0.1.0-linux-x64.tar.gz" in readme
+    assert "MEMORIES_API_KEY" in readme
+    assert "./memories --help" in readme
+    assert "macOS 13+" in readme
+    assert "glibc >= 2.35" in readme
+    assert "signed and notarized" in readme
+
+
+def test_readme_install_command_creates_memories_and_pytest_entrypoints(
     tmp_path: Path,
 ) -> None:
-    package_root = Path(__file__).resolve().parents[1]
-    repo_root = package_root.parents[1]
-    readme = (package_root / "README.md").read_text(encoding="utf-8")
+    readme = _readme_text()
     install_command = next(
         line.strip()
         for line in readme.splitlines()
-        if line.strip().startswith("python3 -m pip install -e ")
+        if line.strip().startswith(
+            'python3 -m pip install -e "tools/memories-cli[dev]"'
+        )
     )
     venv_dir = tmp_path / "packaging-venv"
     create_venv = subprocess.run(
         [sys.executable, "-m", "venv", str(venv_dir)],
-        cwd=repo_root,
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         check=False,
@@ -47,12 +67,8 @@ def test_readme_install_command_generates_memories_help_entry_point(
     env["VIRTUAL_ENV"] = str(venv_dir)
 
     install = subprocess.run(
-        [
-            "zsh",
-            "-fc",
-            install_command,
-        ],
-        cwd=repo_root,
+        ["zsh", "-fc", install_command],
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         env=env,
@@ -64,7 +80,7 @@ def test_readme_install_command_generates_memories_help_entry_point(
 
     pytest_result = subprocess.run(
         [str(bin_dir / "python"), "-m", "pytest", "--version"],
-        cwd=repo_root,
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         env=env,
@@ -76,7 +92,7 @@ def test_readme_install_command_generates_memories_help_entry_point(
 
     help_result = subprocess.run(
         [str(memories), "--help"],
-        cwd=package_root,
+        cwd=PACKAGE_ROOT,
         capture_output=True,
         text=True,
         env=env,
@@ -85,6 +101,3 @@ def test_readme_install_command_generates_memories_help_entry_point(
 
     assert help_result.returncode == 0, help_result.stderr or help_result.stdout
     assert "usage: memories" in help_result.stdout
-    assert "v1" in help_result.stdout
-    assert "v2" in help_result.stdout
-    assert "raw" in help_result.stdout

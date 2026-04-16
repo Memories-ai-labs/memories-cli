@@ -4,6 +4,10 @@ JSON-first Python CLI for the memories.ai v1, v2, and raw HTTP workflows.
 
 ## Install
 
+Two install lanes are supported.
+
+### Lane 1: Developer/Internal Install From Source
+
 From the repo root, create and activate a virtualenv first. This avoids macOS/Homebrew `python3` environments where global `pip install` is externally managed:
 
 ```sh
@@ -12,9 +16,37 @@ source .venv/bin/activate
 python3 -m pip install -e "tools/memories-cli[dev]"
 ```
 
+This is the supported lane for contributors and internal development. The editable install provides the `memories` entrypoint plus developer tools such as `pytest`.
+
+### Lane 2: External Install From GitHub Releases
+
+Standalone release archives are published on GitHub Releases for external users. First-milestone artifacts are:
+
+- `memories-v0.1.0-darwin-arm64.tar.gz`
+- `memories-v0.1.0-darwin-x64.tar.gz`
+- `memories-v0.1.0-linux-x64.tar.gz`
+
+Supported runtime contract:
+
+- `darwin-arm64`: macOS 13+ on Apple Silicon
+- `darwin-x64`: macOS 13+ on Intel
+- `linux-x64`: x86_64 Linux with `glibc >= 2.35`, validated on Ubuntu 22.04
+
+Public macOS release artifacts are signed and notarized. Unsigned macOS artifacts are for internal dry runs only.
+
+Quick start:
+
+1. Go to `GitHub Releases` and download the archive for your platform.
+2. Unpack the archive.
+3. Change into the unpacked directory.
+4. Set `MEMORIES_API_KEY` in your shell.
+5. Run `./memories --help`.
+
+Moving the binary onto `PATH` is optional. Direct execution from the unpacked directory is the primary supported first-run flow.
+
 ## Test
 
-With the virtualenv still active, run:
+For source installs, with the virtualenv still active, run:
 
 ```sh
 python3 -m pytest tools/memories-cli/tests -q
