@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from memories_cli.errors import CliError
+from memories_cli.release_helpers import (
+    TAG_PREFIX,
+    build_release_context,
+    load_pyproject_version,
+    render_archive_readme,
+)
+
+
+def test_build_release_context_accepts_matching_release_tag_and_platform() -> None:
+    pyproject_version = load_pyproject_version(
+        Path(__file__).resolve().parents[1] / "pyproject.toml"
+    )
+
+    context = build_release_context(
+        release_tag=f"{TAG_PREFIX}{pyproject_version}",
+        pyproject_version=pyproject_version,
+        platform="darwin-arm64",
+    )
+
+    assert context.release_tag == f"{TAG_PREFIX}{pyproject_version}"
+    assert context.version == pyproject_version
+    assert context.platform == "darwin-arm64"
+    assert context.archive_name == f"memories-cli-{pyproject_version}-darwin-arm64"
+    assert context.archive_root == f"memories-cli-{pyproject_version}-darwin-arm64"
+    assert context.platform_display_name == "macOS Apple Silicon (macOS 13+)"
+    assert context.runtime_contract == "macOS 13+ on Apple Silicon"
+    assert context.signing_required is True
+
+
+def test_build_release_context_rejects_version_mismatch() -> None:
+    with pytest.raises(CliError) as excinfo:
+        build_release_context(
+            release_tag=f"{TAG_PREFIX}9.9.9",
+            pyproject_version="0.1.0",
+            platform="darwin-x64",
+        )
+
+    assert excinfo.value.code == "validation_error"
+    assert "does not match" in excinfo.value.message
+
+
+def test_build_release_context_rejects_unknown_platform() -> None:
+    with pytest.raises(CliError) as excinfo:
+        build_release_context(
+            release_tag=f"{TAG_PREFIX}0.1.0",
+            pyproject_version="0.1.0",
+            platform="windows-x64",
+        )
+
+    assert excinfo.value.code == "validation_error"
+    assert "Unsupported release platform" in excinfo.value.message
+
+
+def test_render_archive_readme_for_darwin_x64_mentions_key_help_and_signing() -> None:
+    readme = render_archive_readme("darwin-x64")
+
+    assert "MEMORIES_API_KEY" in readme
+    assert "./memories --help" in readme
+    assert "public macOS release artifacts are signed and notarized" in readme
+
+
+def test_render_archive_readme_for_linux_x64_mentions_glibc_and_ubuntu() -> None:
+    readme = render_archive_readme("linux-x64")
+
+    assert "glibc >= 2.35" in readme
+    assert "Ubuntu 22.04" in readme
