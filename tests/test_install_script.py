@@ -18,6 +18,27 @@ INSTALL_SCRIPT = PACKAGE_ROOT / "install.sh"
 REPO_SLUG = "Memories-ai-labs/luci-oc-skills"
 
 
+def _run_installer(
+    tmp_path: Path, *, base_url: str, args: list[str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    command = ["sh", str(INSTALL_SCRIPT), *(args or [])]
+    env = {
+        "HOME": str(tmp_path / "home"),
+        "MEMORIES_INSTALL_GITHUB_BASE_URL": base_url,
+        "MEMORIES_INSTALL_REPO": REPO_SLUG,
+        "MEMORIES_INSTALL_UNAME_S": "Linux",
+        "MEMORIES_INSTALL_UNAME_M": "x86_64",
+    }
+    return subprocess.run(
+        command,
+        cwd=PACKAGE_ROOT,
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+
 def _write_release_files(root: Path, *, tag: str, platform: str) -> None:
     version = tag.removeprefix(TAG_PREFIX)
     archive_root = release_archive_root(version, platform)
@@ -100,20 +121,10 @@ def test_install_script_installs_latest_release_to_custom_bin_dir(
     base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
 
     try:
-        env = {
-            "HOME": str(tmp_path / "home"),
-            "MEMORIES_INSTALL_GITHUB_BASE_URL": base_url,
-            "MEMORIES_INSTALL_REPO": REPO_SLUG,
-            "MEMORIES_INSTALL_UNAME_S": "Linux",
-            "MEMORIES_INSTALL_UNAME_M": "x86_64",
-        }
-        result = subprocess.run(
-            ["sh", str(INSTALL_SCRIPT), "--bin-dir", str(bin_dir)],
-            cwd=PACKAGE_ROOT,
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir)],
         )
     finally:
         server.shutdown()
@@ -124,6 +135,7 @@ def test_install_script_installs_latest_release_to_custom_bin_dir(
 
     assert result.returncode == 0, result.stderr or result.stdout
     assert installed_binary.exists()
+    assert f'export PATH="{bin_dir}:$PATH"' in result.stdout
 
     help_result = subprocess.run(
         [str(installed_binary)],
@@ -135,3 +147,41 @@ def test_install_script_installs_latest_release_to_custom_bin_dir(
 
     assert help_result.returncode == 0, help_result.stderr or help_result.stdout
     assert help_result.stdout.strip() == "fixture-help"
+
+
+def test_install_script_rejects_non_memories_latest_release_tag(tmp_path: Path) -> None:
+    latest_tag = "other-tool-v1.2.3"
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=latest_tag)
+
+    try:
+        result = _run_installer(tmp_path, base_url=base_url)
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode == 1
+    assert "latest release did not resolve to a memories-cli tag" in result.stderr
+    assert "Failed to download" not in result.stderr
+
+
+def test_install_script_rejects_checksum_mismatch(tmp_path: Path) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    version = tag.removeprefix(TAG_PREFIX)
+    archive_name = release_archive_name(version, platform)
+    archive_path = tmp_path / REPO_SLUG / "releases" / "download" / tag / archive_name
+
+    _write_release_files(tmp_path, tag=tag, platform=platform)
+    archive_path.write_bytes(archive_path.read_bytes() + b"corruption")
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+
+    try:
+        result = _run_installer(tmp_path, base_url=base_url)
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode == 1
+    assert f"Checksum verification failed for {archive_name}" in result.stderr

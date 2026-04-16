@@ -85,6 +85,14 @@ resolve_latest_tag() {
     fail 'Failed to resolve latest release'
   fi
 
+  case "$release_tag" in
+    memories-cli-v*)
+      ;;
+    *)
+      fail "latest release did not resolve to a memories-cli tag: ${final_url}"
+      ;;
+  esac
+
   printf '%s\n' "$release_tag"
 }
 
