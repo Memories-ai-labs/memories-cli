@@ -9,8 +9,34 @@ from memories_cli.release_helpers import (
     TAG_PREFIX,
     build_release_context,
     load_pyproject_version,
+    normalize_release_tag,
+    release_archive_name,
+    release_archive_root,
     render_archive_readme,
 )
+
+
+def test_normalize_release_tag_accepts_plain_version() -> None:
+    assert normalize_release_tag("0.1.0") == f"{TAG_PREFIX}0.1.0"
+
+
+def test_normalize_release_tag_accepts_prefixed_tag() -> None:
+    assert normalize_release_tag(f"{TAG_PREFIX}0.1.0") == f"{TAG_PREFIX}0.1.0"
+
+
+def test_normalize_release_tag_rejects_blank_value() -> None:
+    with pytest.raises(CliError) as excinfo:
+        normalize_release_tag("   ")
+
+    assert excinfo.value.code == "validation_error"
+    assert "blank" in excinfo.value.message
+
+
+def test_release_archive_helpers_return_versioned_platform_names() -> None:
+    assert release_archive_root("0.1.0", "linux-x64") == "memories-v0.1.0-linux-x64"
+    assert (
+        release_archive_name("0.1.0", "linux-x64") == "memories-v0.1.0-linux-x64.tar.gz"
+    )
 
 
 def test_build_release_context_accepts_matching_release_tag_and_platform() -> None:

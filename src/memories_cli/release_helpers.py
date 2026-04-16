@@ -39,21 +39,44 @@ class ReleaseContext:
     signing_required: bool
 
 
-def load_pyproject_version(pyproject_path: Path) -> str:
-    with pyproject_path.open("rb") as handle:
-        pyproject_data = tomllib.load(handle)
-    return str(pyproject_data["project"]["version"])
-
-
-def build_release_context(
-    *, release_tag: str, pyproject_version: str, platform: str
-) -> ReleaseContext:
+def _platform_metadata(platform: str) -> dict[str, str | bool]:
     platform_metadata = _SUPPORTED_PLATFORMS.get(platform)
     if platform_metadata is None:
         raise CliError(
             "validation_error",
             f"Unsupported release platform: {platform}",
         )
+    return platform_metadata
+
+
+def load_pyproject_version(pyproject_path: Path) -> str:
+    with pyproject_path.open("rb") as handle:
+        pyproject_data = tomllib.load(handle)
+    return str(pyproject_data["project"]["version"])
+
+
+def normalize_release_tag(version_or_tag: str) -> str:
+    release_tag = version_or_tag.strip()
+    if not release_tag:
+        raise CliError("validation_error", "Release version cannot be blank")
+    if release_tag.startswith(TAG_PREFIX):
+        return release_tag
+    return f"{TAG_PREFIX}{release_tag}"
+
+
+def release_archive_root(version: str, platform: str) -> str:
+    _platform_metadata(platform)
+    return f"memories-v{version}-{platform}"
+
+
+def release_archive_name(version: str, platform: str) -> str:
+    return f"{release_archive_root(version, platform)}.tar.gz"
+
+
+def build_release_context(
+    *, release_tag: str, pyproject_version: str, platform: str
+) -> ReleaseContext:
+    platform_metadata = _platform_metadata(platform)
 
     expected_tag = f"{TAG_PREFIX}{pyproject_version}"
     if release_tag != expected_tag:
@@ -62,12 +85,13 @@ def build_release_context(
             f"Release tag {release_tag!r} does not match project version {pyproject_version!r}",
         )
 
-    archive_root = f"memories-v{pyproject_version}-{platform}"
+    archive_root = release_archive_root(pyproject_version, platform)
+    archive_name = release_archive_name(pyproject_version, platform)
     return ReleaseContext(
         release_tag=release_tag,
         version=pyproject_version,
         platform=platform,
-        archive_name=f"{archive_root}.tar.gz",
+        archive_name=archive_name,
         archive_root=archive_root,
         platform_display_name=platform_metadata["display_name"],
         runtime_contract=platform_metadata["runtime_contract"],
