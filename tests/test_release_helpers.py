@@ -71,3 +71,13 @@ def test_render_archive_readme_for_linux_x64_mentions_glibc_and_ubuntu() -> None
 
     assert "glibc >= 2.35" in readme
     assert "Ubuntu 22.04" in readme
+
+
+def test_pyinstaller_spec_resolves_main_script_from_package_root() -> None:
+    spec_path = Path(__file__).resolve().parents[1] / "packaging" / "memories.spec"
+    spec_text = spec_path.read_text(encoding="utf-8")
+
+    assert "Path(SPECPATH).resolve().parent" in spec_text
+    assert "'src'" in spec_text
+    assert "'memories_cli'" in spec_text
+    assert "'__main__.py'" in spec_text

@@ -1,9 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(SPECPATH).resolve().parent
+ENTRYPOINT = PROJECT_ROOT / 'src' / 'memories_cli' / '__main__.py'
+SOURCE_ROOT = PROJECT_ROOT / 'src'
 
 a = Analysis(
-    ['src/memories_cli/__main__.py'],
-    pathex=[],
+    [str(ENTRYPOINT)],
+    pathex=[str(SOURCE_ROOT)],
     binaries=[],
     datas=[],
     hiddenimports=[],
