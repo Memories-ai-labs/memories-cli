@@ -62,13 +62,13 @@ def build_release_context(
             f"Release tag {release_tag!r} does not match project version {pyproject_version!r}",
         )
 
-    archive_name = f"memories-cli-{pyproject_version}-{platform}"
+    archive_root = f"memories-v{pyproject_version}-{platform}"
     return ReleaseContext(
         release_tag=release_tag,
         version=pyproject_version,
         platform=platform,
-        archive_name=archive_name,
-        archive_root=archive_name,
+        archive_name=f"{archive_root}.tar.gz",
+        archive_root=archive_root,
         platform_display_name=platform_metadata["display_name"],
         runtime_contract=platform_metadata["runtime_contract"],
         signing_required=bool(platform_metadata["signing_required"]),
@@ -81,11 +81,16 @@ def render_archive_readme(platform: str) -> str:
         pyproject_version="0.0.0",
         platform=platform,
     )
-    signing_note = "public macOS release artifacts are signed and notarized."
     if context.signing_required:
-        platform_notes = signing_note
+        platform_notes = [
+            "Public macOS release artifacts are signed and notarized.",
+            "Any unsigned macOS artifacts are for internal validation only.",
+        ]
     else:
-        platform_notes = "This build targets x86_64 Linux with glibc >= 2.35 and is validated on Ubuntu 22.04."
+        platform_notes = [
+            "This build targets x86_64 Linux with `glibc >= 2.35`.",
+            "Validation coverage currently targets Ubuntu 22.04.",
+        ]
 
     return "\n".join(
         [
@@ -95,10 +100,12 @@ def render_archive_readme(platform: str) -> str:
             f"Runtime contract: {context.runtime_contract}",
             "",
             "## Quick start",
-            "1. Export MEMORIES_API_KEY with your API credential.",
-            "2. Run ./memories --help to confirm the binary launches.",
+            "1. Set `MEMORIES_API_KEY` to a valid memories.ai API credential.",
+            "2. Run `./memories --help` to confirm the binary launches.",
+            "",
+            "This binary is a packaged form of the same CLI; the Python package is the source of truth.",
             "",
             "## Notes",
-            platform_notes,
+            *platform_notes,
         ]
     )

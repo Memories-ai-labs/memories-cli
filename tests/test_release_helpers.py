@@ -27,8 +27,8 @@ def test_build_release_context_accepts_matching_release_tag_and_platform() -> No
     assert context.release_tag == f"{TAG_PREFIX}{pyproject_version}"
     assert context.version == pyproject_version
     assert context.platform == "darwin-arm64"
-    assert context.archive_name == f"memories-cli-{pyproject_version}-darwin-arm64"
-    assert context.archive_root == f"memories-cli-{pyproject_version}-darwin-arm64"
+    assert context.archive_name == f"memories-v{pyproject_version}-darwin-arm64.tar.gz"
+    assert context.archive_root == f"memories-v{pyproject_version}-darwin-arm64"
     assert context.platform_display_name == "macOS Apple Silicon (macOS 13+)"
     assert context.runtime_contract == "macOS 13+ on Apple Silicon"
     assert context.signing_required is True
@@ -61,16 +61,21 @@ def test_build_release_context_rejects_unknown_platform() -> None:
 def test_render_archive_readme_for_darwin_x64_mentions_key_help_and_signing() -> None:
     readme = render_archive_readme("darwin-x64")
 
-    assert "MEMORIES_API_KEY" in readme
-    assert "./memories --help" in readme
-    assert "public macOS release artifacts are signed and notarized" in readme
+    assert "Set `MEMORIES_API_KEY`" in readme
+    assert "Run `./memories --help`" in readme
+    assert "Public macOS release artifacts are signed and notarized" in readme
+    assert "same CLI" in readme
+    assert "Python package is the source of truth" in readme
+    assert "unsigned macOS artifacts are for internal validation only" in readme
 
 
 def test_render_archive_readme_for_linux_x64_mentions_glibc_and_ubuntu() -> None:
     readme = render_archive_readme("linux-x64")
 
-    assert "glibc >= 2.35" in readme
+    assert "`glibc >= 2.35`" in readme
     assert "Ubuntu 22.04" in readme
+    assert "same CLI" in readme
+    assert "Python package is the source of truth" in readme
 
 
 def test_pyinstaller_spec_resolves_main_script_from_package_root() -> None:
