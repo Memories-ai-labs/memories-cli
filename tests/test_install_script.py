@@ -426,6 +426,36 @@ def test_install_script_force_keeps_existing_binary_when_copy_fails(
     assert installed_binary.read_text(encoding="utf-8") == "old-content\n"
 
 
+def test_install_script_rejects_directory_destination_even_with_force(
+    tmp_path: Path,
+) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    bin_dir = tmp_path / "bin"
+    installed_binary = bin_dir / "memories"
+
+    _write_release_files(tmp_path, tag=tag, platform="linux-x64")
+    installed_binary.mkdir(parents=True, exist_ok=True)
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir), "--force"],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert (
+        f"Destination {installed_binary} exists but is not a regular file"
+        in result.stderr
+    )
+    assert installed_binary.is_dir()
+
+
 def test_install_script_reports_tag_lookup_transport_failure(tmp_path: Path) -> None:
     tag = f"{TAG_PREFIX}0.1.0"
 

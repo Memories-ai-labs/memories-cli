@@ -286,8 +286,14 @@ if ! mkdir -p "$BIN_DIR"; then
 fi
 
 target_path="${BIN_DIR}/memories"
-if [ -e "$target_path" ] && [ "$FORCE" != '1' ]; then
-  fail "Destination ${target_path} already exists; rerun with --force to replace it"
+if [ -e "$target_path" ]; then
+  if [ ! -f "$target_path" ]; then
+    fail "Destination ${target_path} exists but is not a regular file"
+  fi
+
+  if [ "$FORCE" != '1' ]; then
+    fail "Destination ${target_path} already exists; rerun with --force to replace it"
+  fi
 fi
 
 stage_binary "$source_path" "$target_path"
