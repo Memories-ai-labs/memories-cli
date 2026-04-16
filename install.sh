@@ -5,6 +5,7 @@ REPO_SLUG="${MEMORIES_INSTALL_REPO:-Memories-ai-labs/luci-oc-skills}"
 GITHUB_BASE_URL="${MEMORIES_INSTALL_GITHUB_BASE_URL:-https://github.com}"
 BIN_DIR=''
 TMP_DIR=''
+INSTALL_STAGING_PATH=''
 REQUESTED_TAG=''
 FORCE=0
 
@@ -18,6 +19,10 @@ fail() {
 }
 
 cleanup() {
+  if [ -n "$INSTALL_STAGING_PATH" ] && [ -e "$INSTALL_STAGING_PATH" ]; then
+    rm -f "$INSTALL_STAGING_PATH"
+  fi
+
   if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
     rm -rf "$TMP_DIR"
   fi
@@ -119,9 +124,44 @@ ensure_release_tag_exists() {
   tag=$1
   tag_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases/tag/${tag}"
 
-  if ! curl -fsSL -o /dev/null "$tag_url"; then
-    fail "Release ${tag} does not exist"
+  if ! http_status=$(curl -sSL -o /dev/null -w '%{http_code}' "$tag_url"); then
+    fail "Failed to verify release ${tag}"
   fi
+
+  case "$http_status" in
+    200)
+      ;;
+    404)
+      fail "Release ${tag} does not exist"
+      ;;
+    *)
+      fail "Failed to verify release ${tag} (HTTP ${http_status})"
+      ;;
+  esac
+}
+
+stage_binary() {
+  source_path=$1
+  target_path=$2
+
+  INSTALL_STAGING_PATH="${BIN_DIR}/.memories.tmp.$$"
+  if [ -e "$INSTALL_STAGING_PATH" ]; then
+    fail "Failed to install memories to ${target_path}"
+  fi
+
+  if ! cp "$source_path" "$INSTALL_STAGING_PATH"; then
+    fail "Failed to install memories to ${target_path}"
+  fi
+
+  if ! chmod 755 "$INSTALL_STAGING_PATH"; then
+    fail "Failed to make ${target_path} executable"
+  fi
+
+  if ! mv -f "$INSTALL_STAGING_PATH" "$target_path"; then
+    fail "Failed to install memories to ${target_path}"
+  fi
+
+  INSTALL_STAGING_PATH=''
 }
 
 select_checksum_cmd() {
@@ -246,23 +286,11 @@ if ! mkdir -p "$BIN_DIR"; then
 fi
 
 target_path="${BIN_DIR}/memories"
-if [ -e "$target_path" ]; then
-  if [ "$FORCE" != '1' ]; then
-    fail "Destination ${target_path} already exists; rerun with --force to replace it"
-  fi
-
-  if ! rm -f "$target_path"; then
-    fail "Failed to remove existing ${target_path}"
-  fi
+if [ -e "$target_path" ] && [ "$FORCE" != '1' ]; then
+  fail "Destination ${target_path} already exists; rerun with --force to replace it"
 fi
 
-if ! cp "$source_path" "$target_path"; then
-  fail "Failed to install memories to ${target_path}"
-fi
-
-if ! chmod 755 "$target_path"; then
-  fail "Failed to make ${target_path} executable"
-fi
+stage_binary "$source_path" "$target_path"
 
 printf '%s\n' "Installed memories ${version} (${platform}) to ${target_path}"
 

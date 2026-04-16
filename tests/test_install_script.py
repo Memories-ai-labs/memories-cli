@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import http.server
+import os
 import subprocess
 import tarfile
 import threading
@@ -46,7 +47,13 @@ def _run_installer(
     )
 
 
-def _write_release_files(root: Path, *, tag: str, platform: str) -> None:
+def _write_release_files(
+    root: Path,
+    *,
+    tag: str,
+    platform: str,
+    binary_text: str = FIXTURE_BINARY,
+) -> None:
     version = tag.removeprefix(TAG_PREFIX)
     archive_root = release_archive_root(version, platform)
     archive_name = release_archive_name(version, platform)
@@ -58,7 +65,7 @@ def _write_release_files(root: Path, *, tag: str, platform: str) -> None:
 
     staging_dir.mkdir(parents=True, exist_ok=True)
     download_dir.mkdir(parents=True, exist_ok=True)
-    binary_path.write_text(FIXTURE_BINARY, encoding="utf-8")
+    binary_path.write_text(binary_text, encoding="utf-8")
     binary_path.chmod(0o755)
 
     with tarfile.open(archive_path, "w:gz") as archive:
@@ -69,18 +76,27 @@ def _write_release_files(root: Path, *, tag: str, platform: str) -> None:
 
 
 def _start_release_server(
-    root: Path, *, latest_tag: str
+    root: Path,
+    *,
+    latest_tag: str,
+    tag_status_codes: dict[str, int] | None = None,
 ) -> tuple[str, http.server.ThreadingHTTPServer, threading.Thread]:
+    tag_status_codes = tag_status_codes or {}
+
     class ReleaseHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
             latest_path = f"/{REPO_SLUG}/releases/latest"
             releases_path = f"/{REPO_SLUG}/releases"
-            tag_path = f"/{REPO_SLUG}/releases/tag/{latest_tag}"
+            tag_prefix = f"/{REPO_SLUG}/releases/tag/"
             download_prefix = f"/{REPO_SLUG}/releases/download/"
 
             if path == latest_path:
-                redirect_path = releases_path if latest_tag == "releases" else tag_path
+                redirect_path = (
+                    releases_path
+                    if latest_tag == "releases"
+                    else f"{tag_prefix}{latest_tag}"
+                )
                 self.send_response(302)
                 self.send_header("Location", redirect_path)
                 self.end_headers()
@@ -95,13 +111,25 @@ def _start_release_server(
                 self.wfile.write(body)
                 return
 
-            if path == tag_path:
-                body = latest_tag.encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/plain; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+            if path.startswith(tag_prefix):
+                tag = path.removeprefix(tag_prefix)
+                status_code = tag_status_codes.get(tag)
+                if status_code is None:
+                    download_dir = root / REPO_SLUG / "releases" / "download" / tag
+                    status_code = (
+                        200 if download_dir.is_dir() or tag == latest_tag else 404
+                    )
+
+                if status_code == 200:
+                    body = tag.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+
+                self.send_error(status_code)
                 return
 
             if path.startswith(download_prefix):
@@ -206,12 +234,26 @@ def test_install_script_rejects_checksum_mismatch(tmp_path: Path) -> None:
 
 
 def test_install_script_accepts_explicit_version_without_prefix(tmp_path: Path) -> None:
-    tag = f"{TAG_PREFIX}0.1.0"
+    requested_tag = f"{TAG_PREFIX}0.1.0"
+    latest_tag = f"{TAG_PREFIX}0.2.0"
     platform = "linux-x64"
     bin_dir = tmp_path / "bin"
+    requested_binary = "#!/bin/sh\nprintf 'requested-version\\n'\n"
+    latest_binary = "#!/bin/sh\nprintf 'latest-version\\n'\n"
 
-    _write_release_files(tmp_path, tag=tag, platform=platform)
-    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+    _write_release_files(
+        tmp_path,
+        tag=requested_tag,
+        platform=platform,
+        binary_text=requested_binary,
+    )
+    _write_release_files(
+        tmp_path,
+        tag=latest_tag,
+        platform=platform,
+        binary_text=latest_binary,
+    )
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=latest_tag)
 
     try:
         result = _run_installer(
@@ -224,8 +266,12 @@ def test_install_script_accepts_explicit_version_without_prefix(tmp_path: Path) 
         thread.join()
         server.server_close()
 
+    installed_binary = bin_dir / "memories"
+
     assert result.returncode == 0, result.stderr or result.stdout
     assert "Installed memories 0.1.0 (linux-x64)" in result.stdout
+    assert installed_binary.read_text(encoding="utf-8") == requested_binary
+    assert installed_binary.read_text(encoding="utf-8") != latest_binary
 
 
 def test_install_script_rejects_unsupported_platform(tmp_path: Path) -> None:
@@ -343,6 +389,66 @@ def test_install_script_force_replaces_existing_binary(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr or result.stdout
     assert installed_binary.read_text(encoding="utf-8") == FIXTURE_BINARY
+
+
+def test_install_script_force_keeps_existing_binary_when_copy_fails(
+    tmp_path: Path,
+) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+    installed_binary = bin_dir / "memories"
+    wrapper_dir = tmp_path / "wrappers"
+    failing_cp = wrapper_dir / "cp"
+
+    _write_release_files(tmp_path, tag=tag, platform=platform)
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    wrapper_dir.mkdir(parents=True, exist_ok=True)
+    installed_binary.write_text("old-content\n", encoding="utf-8")
+    failing_cp.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    failing_cp.chmod(0o755)
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir), "--force"],
+            extra_env={"PATH": f"{wrapper_dir}:{os.environ['PATH']}"},
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert f"Failed to install memories to {installed_binary}" in result.stderr
+    assert installed_binary.read_text(encoding="utf-8") == "old-content\n"
+
+
+def test_install_script_reports_tag_lookup_transport_failure(tmp_path: Path) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+
+    _write_release_files(tmp_path, tag=tag, platform="linux-x64")
+    base_url, server, thread = _start_release_server(
+        tmp_path,
+        latest_tag=tag,
+        tag_status_codes={tag: 500},
+    )
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--version", "0.1.0"],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert "Failed to verify release memories-cli-v0.1.0" in result.stderr
 
 
 def test_install_script_fails_when_checksum_entry_is_missing(tmp_path: Path) -> None:
