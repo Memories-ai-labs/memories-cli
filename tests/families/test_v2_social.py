@@ -67,6 +67,48 @@ def test_v2_social_metadata_posts_expected_route_and_normalizes_collection_resul
     assert result["raw"] == fixture_json
 
 
+def test_v2_social_metadata_accepts_code_200_and_flattens_nested_items() -> None:
+    fixture_json = {
+        "code": 200,
+        "msg": "success",
+        "data": {
+            "items": [
+                {
+                    "snippet": {"title": "Demo"},
+                    "contentDetails": {"duration": "PT1M33S"},
+                }
+            ]
+        },
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fixture_json)
+
+    args = build_parser().parse_args(
+        [
+            "v2",
+            "social",
+            "metadata",
+            "--platform",
+            "youtube",
+            "--video-url",
+            VIDEO_URL,
+            "--channel",
+            CHANNEL,
+        ]
+    )
+
+    result = args.handler(args, make_config(), transport=httpx.MockTransport(handler))
+
+    assert result["result"] == {
+        "platform": "youtube",
+        "kind": "metadata",
+        "items": fixture_json["data"]["items"],
+        "count": 1,
+    }
+    assert result["raw"] == fixture_json
+
+
 def test_v2_social_transcript_posts_expected_route_and_normalizes_collection_result() -> (
     None
 ):
@@ -103,6 +145,50 @@ def test_v2_social_transcript_posts_expected_route_and_normalizes_collection_res
     assert result["result"]["platform"] == "youtube"
     assert result["result"]["kind"] == "transcript"
     assert result["result"]["items"] == fixture_json["data"]
+    assert result["raw"] == fixture_json
+
+
+def test_v2_social_transcript_accepts_code_200_and_flattens_nested_content() -> None:
+    fixture_json = {
+        "code": 200,
+        "msg": "success",
+        "data": {
+            "lang": "en",
+            "availableLangs": ["en"],
+            "content": [
+                {"lang": "en", "text": "hello", "offset": 0, "duration": 1200},
+                {"lang": "en", "text": "world", "offset": 1200, "duration": 1000},
+            ],
+        },
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fixture_json)
+
+    args = build_parser().parse_args(
+        [
+            "v2",
+            "social",
+            "transcript",
+            "--platform",
+            "youtube",
+            "--video-url",
+            VIDEO_URL,
+            "--channel",
+            CHANNEL,
+        ]
+    )
+
+    result = args.handler(args, make_config(), transport=httpx.MockTransport(handler))
+
+    assert result["result"] == {
+        "platform": "youtube",
+        "kind": "transcript",
+        "lang": "en",
+        "availableLangs": ["en"],
+        "items": fixture_json["data"]["content"],
+        "count": 2,
+    }
     assert result["raw"] == fixture_json
 
 
@@ -165,6 +251,30 @@ def test_v2_social_mai_transcript_posts_expected_route_and_normalizes_task_id() 
     assert result["family"] == "v2"
     assert result["command"] == "mai-transcript"
     assert result["result"]["taskId"] == "task-1"
+    assert result["raw"] == fixture_json
+
+
+def test_v2_social_mai_transcript_accepts_code_200_success_payload() -> None:
+    fixture_json = {"code": 200, "msg": "success", "data": {"task_id": "task-1"}}
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fixture_json)
+
+    args = build_parser().parse_args(
+        [
+            "v2",
+            "social",
+            "mai-transcript",
+            "--platform",
+            "youtube",
+            "--video-url",
+            VIDEO_URL,
+        ]
+    )
+
+    result = args.handler(args, make_config(), transport=httpx.MockTransport(handler))
+
+    assert result["result"] == {"taskId": "task-1"}
     assert result["raw"] == fixture_json
 
 

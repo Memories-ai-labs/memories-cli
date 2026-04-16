@@ -20,6 +20,16 @@ def _response_list(data: Mapping[str, Any], field: str) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
+def _normalize_transcription_segment(segment: Any) -> Any:
+    if not isinstance(segment, dict):
+        return segment
+
+    normalized = dict(segment)
+    if normalized.get("text") is None and normalized.get("content") is not None:
+        normalized["text"] = normalized.get("content")
+    return normalized
+
+
 def normalize_v1_upload(body: dict[str, Any]) -> dict[str, Any]:
     data = _response_data(body)
     return {
@@ -63,7 +73,10 @@ def normalize_v1_list_videos(body: dict[str, Any]) -> dict[str, Any]:
 
 def normalize_transcriptions(body: dict[str, Any]) -> dict[str, Any]:
     data = _response_data(body)
-    segments = _response_list(data, "transcriptions")
+    segments = [
+        _normalize_transcription_segment(segment)
+        for segment in _response_list(data, "transcriptions")
+    ]
     return {
         "videoNo": data.get("videoNo"),
         "segments": segments,

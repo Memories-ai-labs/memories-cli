@@ -233,6 +233,46 @@ def test_v1_transcription_commands_normalize_segments(
     assert result["raw"] == fixture_json
 
 
+def test_v1_video_transcription_normalizes_live_content_field_to_text() -> None:
+    fixture_json = {
+        "message": "Success",
+        "data": {
+            "videoNo": VIDEO_NO,
+            "transcriptions": [
+                {
+                    "index": 0,
+                    "content": "A narrator describes the clip.",
+                    "startTime": "0",
+                    "endTime": "6",
+                }
+            ],
+        },
+    }
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=fixture_json)
+
+    args = build_parser().parse_args(
+        ["v1", "video-transcription", "--video-no", VIDEO_NO]
+    )
+
+    result = args.handler(args, make_config(), transport=httpx.MockTransport(handler))
+
+    assert result["result"] == {
+        "videoNo": VIDEO_NO,
+        "segments": [
+            {
+                "index": 0,
+                "content": "A narrator describes the clip.",
+                "text": "A narrator describes the clip.",
+                "startTime": "0",
+                "endTime": "6",
+            }
+        ],
+        "count": 1,
+    }
+
+
 def test_v1_delete_videos_requires_explicit_yes_confirmation() -> None:
     called = False
 

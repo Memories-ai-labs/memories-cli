@@ -94,6 +94,32 @@ def _normalize_social_result(
     kind: str,
     body: dict[str, Any],
 ) -> dict[str, Any]:
+    data = body.get("data")
+    if isinstance(data, dict):
+        nested_items = data.get("items")
+        if isinstance(nested_items, list):
+            return {
+                "platform": platform,
+                "kind": kind,
+                "items": nested_items,
+                "count": len(nested_items),
+            }
+
+    if kind == "transcript" and isinstance(data, dict):
+        content = data.get("content")
+        if isinstance(content, list):
+            result = {
+                "platform": platform,
+                "kind": kind,
+                "items": content,
+                "count": len(content),
+            }
+            if data.get("lang") is not None:
+                result["lang"] = data.get("lang")
+            if isinstance(data.get("availableLangs"), list):
+                result["availableLangs"] = data.get("availableLangs")
+            return result
+
     items = normalize_social_items(body)
     if items is None:
         return {}

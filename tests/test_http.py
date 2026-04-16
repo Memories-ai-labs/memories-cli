@@ -259,6 +259,24 @@ def test_send_request_raises_api_error_for_non_success_json_body() -> None:
     assert exc_info.value.details["apiCode"] == "0500"
 
 
+def test_send_request_accepts_numeric_200_api_code_as_success() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"code": 200, "msg": "success", "data": {"ok": True}}
+        )
+
+    result = send_request(
+        make_config(),
+        family="v2",
+        method="POST",
+        path="/youtube/video/transcript",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert result["status"] == 200
+    assert result["body"] == {"code": 200, "msg": "success", "data": {"ok": True}}
+
+
 @pytest.mark.parametrize(
     "content",
     [b"", b"not-json"],
