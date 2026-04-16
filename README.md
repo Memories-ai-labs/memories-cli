@@ -4,7 +4,7 @@ JSON-first Python CLI for the memories.ai v1, v2, and raw HTTP workflows.
 
 ## Install
 
-Two install lanes are supported.
+Three install lanes are supported.
 
 ### Lane 1: Developer/Internal Install From Source
 
@@ -18,15 +18,31 @@ python3 -m pip install -e "tools/memories-cli[dev]"
 
 This is the supported lane for contributors and internal development. The editable install provides the `memories` entrypoint plus developer tools such as `pytest`.
 
-### Lane 2: External Install From GitHub Releases
+### Lane 2: External Install With Curl
 
-Standalone release archives are published on GitHub Releases for external users. First-milestone artifacts are:
+The curl installer is the primary external install path. It downloads the matching GitHub Release archive for the platform, verifies it against `sha256sums.txt`, unpacks in a temporary directory, and installs `memories` to `~/.local/bin` by default.
 
-- `memories-v0.1.0-darwin-arm64.tar.gz`
-- `memories-v0.1.0-darwin-x64.tar.gz`
-- `memories-v0.1.0-linux-x64.tar.gz`
+The installer requires published `memories-cli-v*` GitHub releases and will fail clearly if no release has been published yet.
 
-Supported runtime contract:
+Examples:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh | sh -s -- --version 0.1.0
+curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh | sh -s -- --bin-dir ~/.local/bin --force
+```
+
+### Lane 3: Manual Install From GitHub Releases
+
+Use this lane if you want a manual fallback from `GitHub Releases`.
+
+Archive name patterns:
+
+- `memories-v<version>-darwin-arm64.tar.gz`
+- `memories-v<version>-darwin-x64.tar.gz`
+- `memories-v<version>-linux-x64.tar.gz`
+
+Runtime contract:
 
 - `darwin-arm64`: macOS 13+ on Apple Silicon
 - `darwin-x64`: macOS 13+ on Intel
@@ -37,8 +53,8 @@ Public macOS release artifacts are signed and notarized. Unsigned macOS artifact
 Quick start:
 
 1. Go to `GitHub Releases` and download the archive for your platform.
-2. Unpack the archive.
-3. Change into the unpacked directory.
+2. Download the matching archive and confirm it matches `sha256sums.txt`.
+3. Unpack the archive and change into the unpacked directory.
 4. Set `MEMORIES_API_KEY` in your shell.
 5. Run `./memories --help`.
 
