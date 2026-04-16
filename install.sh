@@ -1,0 +1,217 @@
+#!/bin/sh
+set -eu
+
+REPO_SLUG="${MEMORIES_INSTALL_REPO:-Memories-ai-labs/luci-oc-skills}"
+GITHUB_BASE_URL="${MEMORIES_INSTALL_GITHUB_BASE_URL:-https://github.com}"
+BIN_DIR=''
+TMP_DIR=''
+
+usage() {
+  printf '%s\n' 'usage: sh install.sh [--bin-dir PATH] [--help]'
+}
+
+fail() {
+  printf '%s\n' "memories installer: $*" >&2
+  exit 1
+}
+
+cleanup() {
+  if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
+    rm -rf "$TMP_DIR"
+  fi
+}
+
+trap cleanup EXIT HUP INT TERM
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    fail "Missing required command: $1"
+  fi
+}
+
+detect_uname_s() {
+  if [ -n "${MEMORIES_INSTALL_UNAME_S:-}" ]; then
+    printf '%s\n' "$MEMORIES_INSTALL_UNAME_S"
+    return
+  fi
+
+  uname -s
+}
+
+detect_uname_m() {
+  if [ -n "${MEMORIES_INSTALL_UNAME_M:-}" ]; then
+    printf '%s\n' "$MEMORIES_INSTALL_UNAME_M"
+    return
+  fi
+
+  uname -m
+}
+
+detect_platform() {
+  uname_s=$(detect_uname_s)
+  uname_m=$(detect_uname_m)
+
+  case "${uname_s}:${uname_m}" in
+    Darwin:arm64)
+      printf '%s\n' 'darwin-arm64'
+      ;;
+    Darwin:x86_64)
+      printf '%s\n' 'darwin-x64'
+      ;;
+    Linux:x86_64)
+      printf '%s\n' 'linux-x64'
+      ;;
+    *)
+      fail 'Supported targets: darwin-arm64, darwin-x64, linux-x64'
+      ;;
+  esac
+}
+
+resolve_latest_tag() {
+  latest_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases/latest"
+
+  if ! final_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$latest_url"); then
+    fail 'Failed to resolve latest release'
+  fi
+
+  final_url=${final_url%/}
+  releases_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases"
+  if [ "$final_url" = "$releases_url" ]; then
+    fail 'No published memories-cli releases exist yet'
+  fi
+
+  release_tag=${final_url##*/}
+  if [ -z "$release_tag" ]; then
+    fail 'Failed to resolve latest release'
+  fi
+
+  printf '%s\n' "$release_tag"
+}
+
+select_checksum_cmd() {
+  if command -v shasum >/dev/null 2>&1; then
+    printf '%s\n' 'shasum'
+    return
+  fi
+
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s\n' 'sha256sum'
+    return
+  fi
+
+  fail 'Missing required command: shasum or sha256sum'
+}
+
+verify_archive_checksum() {
+  archive_path=$1
+  checksum_path=$2
+  archive_name=${archive_path##*/}
+  checksum_cmd=$(select_checksum_cmd)
+  expected_checksum=$(awk -v archive_name="$archive_name" '$2 == archive_name { print $1; exit }' "$checksum_path")
+
+  if [ -z "$expected_checksum" ]; then
+    fail "Missing checksum entry for ${archive_name}"
+  fi
+
+  case "$checksum_cmd" in
+    shasum)
+      actual_checksum=$(shasum -a 256 "$archive_path" | awk '{print $1}')
+      ;;
+    sha256sum)
+      actual_checksum=$(sha256sum "$archive_path" | awk '{print $1}')
+      ;;
+    *)
+      fail 'Missing required command: shasum or sha256sum'
+      ;;
+  esac
+
+  if [ "$actual_checksum" != "$expected_checksum" ]; then
+    fail "Checksum verification failed for ${archive_name}"
+  fi
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --bin-dir)
+      if [ $# -lt 2 ]; then
+        fail 'Missing value for --bin-dir'
+      fi
+      BIN_DIR=$2
+      shift 2
+      ;;
+    --help)
+      usage
+      exit 0
+      ;;
+    *)
+      fail "Unknown argument: $1"
+      ;;
+  esac
+done
+
+if [ -z "$BIN_DIR" ]; then
+  BIN_DIR="${HOME}/.local/bin"
+fi
+
+require_cmd curl
+require_cmd tar
+require_cmd mktemp
+require_cmd awk
+
+platform=$(detect_platform)
+release_tag=$(resolve_latest_tag)
+version=${release_tag#memories-cli-v}
+archive_root="memories-v${version}-${platform}"
+archive_name="${archive_root}.tar.gz"
+
+TMP_DIR=$(mktemp -d)
+archive_path="${TMP_DIR}/${archive_name}"
+checksum_path="${TMP_DIR}/sha256sums.txt"
+archive_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases/download/${release_tag}/${archive_name}"
+checksum_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases/download/${release_tag}/sha256sums.txt"
+
+if ! curl -fsSL "$archive_url" -o "$archive_path"; then
+  fail "Failed to download ${archive_name}"
+fi
+
+if ! curl -fsSL "$checksum_url" -o "$checksum_path"; then
+  fail 'Failed to download sha256sums.txt'
+fi
+
+verify_archive_checksum "$archive_path" "$checksum_path"
+
+if ! tar -xzf "$archive_path" -C "$TMP_DIR"; then
+  fail "Failed to extract ${archive_name}"
+fi
+
+source_path="${TMP_DIR}/${archive_root}/memories"
+if [ ! -f "$source_path" ]; then
+  fail "Expected ${source_path} to exist"
+fi
+
+if ! mkdir -p "$BIN_DIR"; then
+  fail "Failed to create ${BIN_DIR}"
+fi
+
+target_path="${BIN_DIR}/memories"
+if [ -e "$target_path" ]; then
+  fail "Target already exists at ${target_path}; rerun after removing it"
+fi
+
+if ! cp "$source_path" "$target_path"; then
+  fail "Failed to install memories to ${target_path}"
+fi
+
+if ! chmod 755 "$target_path"; then
+  fail "Failed to make ${target_path} executable"
+fi
+
+printf '%s\n' "Installed memories ${version} (${platform}) to ${target_path}"
+
+case ":${PATH:-}:" in
+  *:"$BIN_DIR":*)
+    ;;
+  *)
+    printf '%s\n' "export PATH=\"${BIN_DIR}:\$PATH\""
+    ;;
+esac

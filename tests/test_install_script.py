@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import hashlib
+import http.server
+import subprocess
+import tarfile
+import threading
+from pathlib import Path
+
+from memories_cli.release_helpers import (
+    TAG_PREFIX,
+    release_archive_name,
+    release_archive_root,
+)
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+INSTALL_SCRIPT = PACKAGE_ROOT / "install.sh"
+REPO_SLUG = "Memories-ai-labs/luci-oc-skills"
+
+
+def _write_release_files(root: Path, *, tag: str, platform: str) -> None:
+    version = tag.removeprefix(TAG_PREFIX)
+    archive_root = release_archive_root(version, platform)
+    archive_name = release_archive_name(version, platform)
+    download_dir = root / REPO_SLUG / "releases" / "download" / tag
+    staging_dir = root / "staging" / archive_root
+    archive_path = download_dir / archive_name
+    checksum_path = download_dir / "sha256sums.txt"
+    binary_path = staging_dir / "memories"
+
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    download_dir.mkdir(parents=True, exist_ok=True)
+    binary_path.write_text("#!/bin/sh\nprintf 'fixture-help\\n'\n", encoding="utf-8")
+    binary_path.chmod(0o755)
+
+    with tarfile.open(archive_path, "w:gz") as archive:
+        archive.add(staging_dir, arcname=archive_root)
+
+    digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    checksum_path.write_text(f"{digest}  {archive_name}\n", encoding="utf-8")
+
+
+def _start_release_server(
+    root: Path, *, latest_tag: str
+) -> tuple[str, http.server.ThreadingHTTPServer, threading.Thread]:
+    class ReleaseHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            path = self.path.split("?", 1)[0]
+            latest_path = f"/{REPO_SLUG}/releases/latest"
+            tag_path = f"/{REPO_SLUG}/releases/tag/{latest_tag}"
+            download_prefix = f"/{REPO_SLUG}/releases/download/"
+
+            if path == latest_path:
+                self.send_response(302)
+                self.send_header("Location", tag_path)
+                self.end_headers()
+                return
+
+            if path == tag_path:
+                body = latest_tag.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
+            if path.startswith(download_prefix):
+                relative_path = path.removeprefix("/")
+                file_path = root / relative_path
+                if file_path.is_file():
+                    body = file_path.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+
+            self.send_error(404)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ReleaseHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    return f"http://{host}:{port}", server, thread
+
+
+def test_install_script_installs_latest_release_to_custom_bin_dir(
+    tmp_path: Path,
+) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+
+    _write_release_files(tmp_path, tag=tag, platform=platform)
+    base_url, server, thread = _start_release_server(tmp_path, latest_tag=tag)
+
+    try:
+        env = {
+            "HOME": str(tmp_path / "home"),
+            "MEMORIES_INSTALL_GITHUB_BASE_URL": base_url,
+            "MEMORIES_INSTALL_REPO": REPO_SLUG,
+            "MEMORIES_INSTALL_UNAME_S": "Linux",
+            "MEMORIES_INSTALL_UNAME_M": "x86_64",
+        }
+        result = subprocess.run(
+            ["sh", str(INSTALL_SCRIPT), "--bin-dir", str(bin_dir)],
+            cwd=PACKAGE_ROOT,
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    installed_binary = bin_dir / "memories"
+
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert installed_binary.exists()
+
+    help_result = subprocess.run(
+        [str(installed_binary)],
+        cwd=PACKAGE_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert help_result.returncode == 0, help_result.stderr or help_result.stdout
+    assert help_result.stdout.strip() == "fixture-help"
