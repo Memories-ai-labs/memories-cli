@@ -27,9 +27,20 @@ def test_package_release_archive_stages_binary_and_readme_under_archive_root(
     assert archive_path.name == f"memories-v{version}-linux-x64.tar.gz"
 
     with tarfile.open(archive_path, "r:gz") as archive:
-        names = sorted(archive.getnames())
+        members = sorted(
+            member.name
+            + ("/" if member.isdir() and not member.name.endswith("/") else "")
+            for member in archive.getmembers()
+        )
+        readme = archive.extractfile(f"memories-v{version}-linux-x64/README.txt")
 
-    assert names == [
+        assert readme is not None
+        readme_text = readme.read().decode("utf-8")
+
+    assert members == [
+        f"memories-v{version}-linux-x64/",
         f"memories-v{version}-linux-x64/README.txt",
         f"memories-v{version}-linux-x64/memories",
     ]
+    assert "Set `MEMORIES_API_KEY`" in readme_text
+    assert "Run `./memories --help`" in readme_text

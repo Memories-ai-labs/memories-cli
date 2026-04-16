@@ -84,6 +84,7 @@ def package_release_archive(
         staged_readme.write_text(render_archive_readme(platform), encoding="utf-8")
 
         with tarfile.open(archive_path, "w:gz") as archive:
+            archive.add(stage_root, arcname=context.archive_root, recursive=False)
             archive.add(staged_binary, arcname=f"{context.archive_root}/memories")
             archive.add(staged_readme, arcname=f"{context.archive_root}/README.txt")
 
