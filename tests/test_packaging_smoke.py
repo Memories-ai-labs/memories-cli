@@ -79,7 +79,7 @@ def test_readme_install_command_creates_memories_and_pytest_entrypoints(
     assert memories.exists()
 
     pytest_result = subprocess.run(
-        [str(bin_dir / "python"), "-m", "pytest", "--version"],
+        [str(bin_dir / "pytest"), "--version"],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -101,3 +101,6 @@ def test_readme_install_command_creates_memories_and_pytest_entrypoints(
 
     assert help_result.returncode == 0, help_result.stderr or help_result.stdout
     assert "usage: memories" in help_result.stdout
+    assert "v1" in help_result.stdout
+    assert "v2" in help_result.stdout
+    assert "raw" in help_result.stdout
