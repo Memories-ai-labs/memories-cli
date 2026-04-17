@@ -105,7 +105,7 @@ def test_readme_install_command_creates_memories_and_pytest_entrypoints(
     env["VIRTUAL_ENV"] = str(venv_dir)
 
     install = subprocess.run(
-        ["zsh", "-fc", install_command],
+        ["/bin/sh", "-fc", install_command],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
