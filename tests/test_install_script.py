@@ -86,8 +86,9 @@ def _start_release_server(
     *,
     latest_tag: str,
     release_tags: list[str] | None = None,
-    release_pages: list[list[str]] | None = None,
+    release_pages: list[list[str | dict[str, object]]] | None = None,
     tag_status_codes: dict[str, int] | None = None,
+    request_log: list[str] | None = None,
 ) -> tuple[str, http.server.ThreadingHTTPServer, threading.Thread]:
     def normalize_entry(entry: str | dict[str, object]) -> dict[str, object]:
         if isinstance(entry, str):
@@ -114,12 +115,16 @@ def _start_release_server(
             path = parsed_url.path
             query = parse_qs(parsed_url.query)
             api_releases_path = f"/repos/{REPO_SLUG}/releases"
+            api_v3_releases_path = f"/api/v3/repos/{REPO_SLUG}/releases"
             latest_path = f"/{REPO_SLUG}/releases/latest"
             releases_path = f"/{REPO_SLUG}/releases"
             tag_prefix = f"/{REPO_SLUG}/releases/tag/"
             download_prefix = f"/{REPO_SLUG}/releases/download/"
 
-            if path == api_releases_path:
+            if request_log is not None:
+                request_log.append(self.path)
+
+            if path == api_releases_path or path == api_v3_releases_path:
                 page = int(query.get("page", ["1"])[0])
                 page_tags = (
                     release_pages[page - 1] if page <= len(release_pages) else []
@@ -234,6 +239,36 @@ def test_install_script_installs_latest_release_to_custom_bin_dir(
 
     assert help_result.returncode == 0, help_result.stderr or help_result.stdout
     assert help_result.stdout.strip() == "fixture-help"
+
+
+def test_install_script_uses_api_v3_for_latest_lookup_on_non_github_host(
+    tmp_path: Path,
+) -> None:
+    tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+    request_log: list[str] = []
+
+    _write_release_files(tmp_path, tag=tag, platform=platform)
+    base_url, server, thread = _start_release_server(
+        tmp_path,
+        latest_tag=tag,
+        request_log=request_log,
+    )
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir)],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert f"/api/v3/repos/{REPO_SLUG}/releases?per_page=100&page=1" in request_log
 
 
 def test_install_script_installs_latest_memories_release_when_repo_has_newer_unrelated_release(

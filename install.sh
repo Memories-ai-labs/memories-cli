@@ -97,7 +97,7 @@ resolve_release_api_base_url() {
       printf '%s\n' 'https://api.github.com'
       ;;
     *)
-      printf '%s\n' "${GITHUB_BASE_URL%/}"
+      printf '%s\n' "${GITHUB_BASE_URL%/}/api/v3"
       ;;
   esac
 }
