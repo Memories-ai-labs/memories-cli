@@ -39,11 +39,26 @@ def test_readme_documents_external_install_lanes() -> None:
     assert "### Lane 2: External Install With Curl" in readme
     assert "The curl installer is the primary external install path." in readme
     assert (
+        '(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/'
+        "Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh "
+        '-o "$tmp" && sh "$tmp"; status=$?; rm -f "$tmp"; exit $status)'
+    ) in readme
+    assert (
+        '(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/'
+        "Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh "
+        '-o "$tmp" && sh "$tmp" --version 0.1.0; status=$?; rm -f "$tmp"; '
+        "exit $status)"
+    ) in readme
+    assert (
+        '(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/'
+        "Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh "
+        '-o "$tmp" && sh "$tmp" --bin-dir ~/.local/bin --force; status=$?; '
+        'rm -f "$tmp"; exit $status)'
+    ) in readme
+    assert (
         "curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/"
         "luci-oc-skills/main/tools/memories-cli/install.sh | sh"
-    ) in readme
-    assert "sh -s -- --version 0.1.0" in readme
-    assert "sh -s -- --bin-dir ~/.local/bin --force" in readme
+    ) not in readme
     assert "published `memories-cli-v*` GitHub releases" in readme
     assert "### Lane 3: Manual Install From GitHub Releases" in readme
     assert "manual fallback lane" in readme

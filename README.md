@@ -24,12 +24,14 @@ The curl installer is the primary external install path. It downloads the matchi
 
 The installer requires published `memories-cli-v*` GitHub releases and will fail clearly if no release has been published yet.
 
+These one-line commands fetch the installer into a temporary file first so a failed `curl` exits clearly before `sh` runs.
+
 Examples:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh | sh
-curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh | sh -s -- --version 0.1.0
-curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh | sh -s -- --bin-dir ~/.local/bin --force
+(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp"; status=$?; rm -f "$tmp"; exit $status)
+(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp" --version 0.1.0; status=$?; rm -f "$tmp"; exit $status)
+(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp" --bin-dir ~/.local/bin --force; status=$?; rm -f "$tmp"; exit $status)
 ```
 
 ### Lane 3: Manual Install From GitHub Releases
