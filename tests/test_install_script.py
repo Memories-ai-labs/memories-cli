@@ -368,7 +368,11 @@ def test_install_script_skips_newer_memories_prerelease_for_default_install(
         latest_tag=prerelease_tag,
         release_pages=[
             [
-                _release_entry(prerelease_tag, prerelease=True),
+                {
+                    "name": "Memories preview {beta}",
+                    "tag_name": prerelease_tag,
+                    "prerelease": True,
+                },
                 _release_entry(latest_stable_tag),
                 _release_entry(older_stable_tag),
             ]

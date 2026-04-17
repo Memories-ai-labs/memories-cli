@@ -102,6 +102,73 @@ resolve_release_api_base_url() {
   esac
 }
 
+extract_latest_stable_release_tag() {
+  awk '
+    function maybe_print_tag(object, tag) {
+      if (object ~ /"prerelease"[[:space:]]*:[[:space:]]*true/) {
+        return ""
+      }
+
+      if (match(object, /"tag_name"[[:space:]]*:[[:space:]]*"memories-cli-v[^"]+"/)) {
+        tag = substr(object, RSTART, RLENGTH)
+        sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag)
+        sub(/".*/, "", tag)
+        return tag
+      }
+
+      return ""
+    }
+
+    {
+      for (i = 1; i <= length($0); i++) {
+        ch = substr($0, i, 1)
+
+        if (!escaped && !in_string && ch == "{") {
+          if (depth == 0) {
+            object = ""
+          }
+          depth++
+        }
+
+        if (depth > 0) {
+          object = object ch
+        }
+
+        if (escaped) {
+          escaped = 0
+          continue
+        }
+
+        if (in_string) {
+          if (ch == "\\") {
+            escaped = 1
+          } else if (ch == "\"") {
+            in_string = 0
+          }
+          continue
+        }
+
+        if (ch == "\"") {
+          in_string = 1
+          continue
+        }
+
+        if (ch == "}") {
+          depth--
+          if (depth == 0) {
+            tag = maybe_print_tag(object)
+            if (tag != "") {
+              print tag
+              exit
+            }
+            object = ""
+          }
+        }
+      }
+    }
+  '
+}
+
 resolve_latest_tag() {
   api_base_url=$(resolve_release_api_base_url)
   page=1
@@ -113,23 +180,7 @@ resolve_latest_tag() {
       fail 'Failed to resolve latest release'
     fi
 
-    release_tag=$(printf '%s\n' "$releases_response" | awk '
-      BEGIN {
-        RS = "[{}]"
-      }
-
-      /"prerelease"[[:space:]]*:[[:space:]]*true/ {
-        next
-      }
-
-      match($0, /"tag_name"[[:space:]]*:[[:space:]]*"memories-cli-v[^"]+"/) {
-        tag = substr($0, RSTART, RLENGTH)
-        sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag)
-        sub(/".*/, "", tag)
-        print tag
-        exit
-      }
-    ')
+    release_tag=$(printf '%s\n' "$releases_response" | extract_latest_stable_release_tag)
 
     if [ -n "$release_tag" ]; then
       printf '%s\n' "$release_tag"
