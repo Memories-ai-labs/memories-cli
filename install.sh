@@ -102,21 +102,22 @@ resolve_release_api_base_url() {
   esac
 }
 
-extract_latest_stable_release_tag() {
+scan_release_page() {
   awk '
-    function maybe_print_tag(object, tag) {
+    function classify_object(object, tag) {
+      if (!match(object, /"tag_name"[[:space:]]*:[[:space:]]*"memories-cli-v[^"]+"/)) {
+        return ""
+      }
+
+      seen_memories = 1
       if (object ~ /"prerelease"[[:space:]]*:[[:space:]]*true/ || object ~ /"draft"[[:space:]]*:[[:space:]]*true/) {
         return ""
       }
 
-      if (match(object, /"tag_name"[[:space:]]*:[[:space:]]*"memories-cli-v[^"]+"/)) {
-        tag = substr(object, RSTART, RLENGTH)
-        sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag)
-        sub(/".*/, "", tag)
-        return tag
-      }
-
-      return ""
+      tag = substr(object, RSTART, RLENGTH)
+      sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag)
+      sub(/".*/, "", tag)
+      return tag
     }
 
     {
@@ -156,14 +157,21 @@ extract_latest_stable_release_tag() {
         if (ch == "}") {
           depth--
           if (depth == 0) {
-            tag = maybe_print_tag(object)
+            tag = classify_object(object)
             if (tag != "") {
-              print tag
+              print "stable:" tag
+              found_stable = 1
               exit
             }
             object = ""
           }
         }
+      }
+    }
+
+    END {
+      if (!found_stable && seen_memories) {
+        print "memories"
       }
     }
   '
@@ -172,6 +180,7 @@ extract_latest_stable_release_tag() {
 resolve_latest_tag() {
   api_base_url=$(resolve_release_api_base_url)
   page=1
+  saw_memories_release=0
 
   while :; do
     releases_api_url="${api_base_url}/repos/${REPO_SLUG}/releases?per_page=100&page=${page}"
@@ -180,18 +189,27 @@ resolve_latest_tag() {
       fail 'Failed to resolve latest release'
     fi
 
-    release_tag=$(printf '%s\n' "$releases_response" | extract_latest_stable_release_tag)
+    page_result=$(printf '%s\n' "$releases_response" | scan_release_page)
 
-    if [ -n "$release_tag" ]; then
-      printf '%s\n' "$release_tag"
-      return
-    fi
+    case "$page_result" in
+      stable:*)
+        printf '%s\n' "${page_result#stable:}"
+        return
+        ;;
+      memories)
+        saw_memories_release=1
+        ;;
+    esac
 
     case "$releases_response" in
       *'"tag_name"'*)
         page=$((page + 1))
         ;;
       *)
+        if [ "$saw_memories_release" = '1' ]; then
+          fail 'memories-cli releases exist, but no published stable releases exist yet'
+        fi
+
         fail 'No published memories-cli releases exist yet'
         ;;
     esac

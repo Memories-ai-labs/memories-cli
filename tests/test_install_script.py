@@ -496,6 +496,47 @@ def test_install_script_skips_newer_memories_draft_for_default_install(
     assert installed_binary.read_text(encoding="utf-8") != older_stable_binary
 
 
+def test_install_script_fails_when_only_unpublished_memories_releases_exist(
+    tmp_path: Path,
+) -> None:
+    prerelease_tag = f"{TAG_PREFIX}0.3.0-beta.1"
+    draft_tag = f"{TAG_PREFIX}0.3.0"
+
+    _write_release_files(
+        tmp_path,
+        tag=prerelease_tag,
+        platform="linux-x64",
+    )
+    _write_release_files(
+        tmp_path,
+        tag=draft_tag,
+        platform="linux-x64",
+    )
+    base_url, server, thread = _start_release_server(
+        tmp_path,
+        latest_tag=draft_tag,
+        release_pages=[
+            [
+                _release_entry(prerelease_tag, prerelease=True),
+                _release_entry(draft_tag, draft=True),
+            ]
+        ],
+    )
+
+    try:
+        result = _run_installer(tmp_path, base_url=base_url)
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert (
+        "memories-cli releases exist, but no published stable releases exist yet"
+        in result.stderr
+    )
+
+
 def test_install_script_rejects_checksum_mismatch(tmp_path: Path) -> None:
     tag = f"{TAG_PREFIX}0.1.0"
     platform = "linux-x64"
