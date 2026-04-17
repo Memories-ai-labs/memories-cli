@@ -22,8 +22,10 @@ REPO_SLUG = "Memories-ai-labs/luci-oc-skills"
 FIXTURE_BINARY = "#!/bin/sh\nprintf 'fixture-help\\n'\n"
 
 
-def _release_entry(tag: str, *, prerelease: bool = False) -> dict[str, object]:
-    return {"tag_name": tag, "prerelease": prerelease}
+def _release_entry(
+    tag: str, *, prerelease: bool = False, draft: bool = False
+) -> dict[str, object]:
+    return {"tag_name": tag, "prerelease": prerelease, "draft": draft}
 
 
 def _run_installer(
@@ -94,7 +96,7 @@ def _start_release_server(
         if isinstance(entry, str):
             return _release_entry(entry)
 
-        return {"prerelease": False, **entry}
+        return {"prerelease": False, "draft": False, **entry}
 
     if release_pages is None:
         release_tags = (
@@ -430,6 +432,67 @@ def test_install_script_skips_newer_memories_prerelease_for_default_install(
     assert result.returncode == 0, result.stderr or result.stdout
     assert installed_binary.read_text(encoding="utf-8") == latest_stable_binary
     assert installed_binary.read_text(encoding="utf-8") != prerelease_binary
+    assert installed_binary.read_text(encoding="utf-8") != older_stable_binary
+
+
+def test_install_script_skips_newer_memories_draft_for_default_install(
+    tmp_path: Path,
+) -> None:
+    draft_tag = f"{TAG_PREFIX}0.3.0"
+    latest_stable_tag = f"{TAG_PREFIX}0.2.0"
+    older_stable_tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+    draft_binary = "#!/bin/sh\nprintf 'draft-build\n'\n"
+    latest_stable_binary = "#!/bin/sh\nprintf 'stable-build\n'\n"
+    older_stable_binary = "#!/bin/sh\nprintf 'older-stable\n'\n"
+
+    _write_release_files(
+        tmp_path,
+        tag=draft_tag,
+        platform=platform,
+        binary_text=draft_binary,
+    )
+    _write_release_files(
+        tmp_path,
+        tag=latest_stable_tag,
+        platform=platform,
+        binary_text=latest_stable_binary,
+    )
+    _write_release_files(
+        tmp_path,
+        tag=older_stable_tag,
+        platform=platform,
+        binary_text=older_stable_binary,
+    )
+    base_url, server, thread = _start_release_server(
+        tmp_path,
+        latest_tag=draft_tag,
+        release_pages=[
+            [
+                _release_entry(draft_tag, draft=True),
+                _release_entry(latest_stable_tag),
+                _release_entry(older_stable_tag),
+            ]
+        ],
+    )
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir)],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    installed_binary = bin_dir / "memories"
+
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert installed_binary.read_text(encoding="utf-8") == latest_stable_binary
+    assert installed_binary.read_text(encoding="utf-8") != draft_binary
     assert installed_binary.read_text(encoding="utf-8") != older_stable_binary
 
 

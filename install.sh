@@ -105,7 +105,7 @@ resolve_release_api_base_url() {
 extract_latest_stable_release_tag() {
   awk '
     function maybe_print_tag(object, tag) {
-      if (object ~ /"prerelease"[[:space:]]*:[[:space:]]*true/) {
+      if (object ~ /"prerelease"[[:space:]]*:[[:space:]]*true/ || object ~ /"draft"[[:space:]]*:[[:space:]]*true/) {
         return ""
       }
 
