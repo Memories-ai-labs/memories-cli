@@ -23,6 +23,16 @@ def test_readme_documents_developer_install_commands() -> None:
     assert 'python3 -m pip install -e "tools/memories-cli[dev]"' in readme
 
 
+def test_readme_documents_install_lane_order() -> None:
+    readme = _readme_text()
+
+    lane_1_position = readme.index("### Lane 1: Developer/Internal Install From Source")
+    lane_2_position = readme.index("### Lane 2: External Install With Curl")
+    lane_3_position = readme.index("### Lane 3: Manual Install From GitHub Releases")
+
+    assert lane_1_position < lane_2_position < lane_3_position
+
+
 def test_readme_documents_external_install_lanes() -> None:
     readme = _readme_text()
 
