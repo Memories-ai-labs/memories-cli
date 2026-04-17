@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/mai
 
 ### Lane 3: Manual Install From GitHub Releases
 
-Use this lane if you want a manual fallback from `GitHub Releases`.
+Use this manual fallback lane if you do not want the curl installer and prefer `GitHub Releases`.
 
 Archive name patterns:
 
@@ -53,7 +53,7 @@ Public macOS release artifacts are signed and notarized. Unsigned macOS artifact
 Quick start:
 
 1. Go to `GitHub Releases` and download the archive for your platform.
-2. Download the matching archive and confirm it matches `sha256sums.txt`.
+2. Download `sha256sums.txt` and verify the archive against it.
 3. Unpack the archive and change into the unpacked directory.
 4. Set `MEMORIES_API_KEY` in your shell.
 5. Run `./memories --help`.
