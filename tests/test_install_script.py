@@ -8,6 +8,7 @@ import subprocess
 import tarfile
 import threading
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from memories_cli.release_helpers import (
     TAG_PREFIX,
@@ -81,17 +82,23 @@ def _start_release_server(
     *,
     latest_tag: str,
     release_tags: list[str] | None = None,
+    release_pages: list[list[str]] | None = None,
     tag_status_codes: dict[str, int] | None = None,
 ) -> tuple[str, http.server.ThreadingHTTPServer, threading.Thread]:
-    release_tags = (
-        [] if release_tags is None and latest_tag == "releases" else release_tags
-    )
-    release_tags = release_tags or [latest_tag]
+    if release_pages is None:
+        release_tags = (
+            [] if release_tags is None and latest_tag == "releases" else release_tags
+        )
+        release_tags = release_tags or [latest_tag]
+        release_pages = [release_tags]
+
     tag_status_codes = tag_status_codes or {}
 
     class ReleaseHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
-            path = self.path.split("?", 1)[0]
+            parsed_url = urlparse(self.path)
+            path = parsed_url.path
+            query = parse_qs(parsed_url.query)
             api_releases_path = f"/repos/{REPO_SLUG}/releases"
             latest_path = f"/{REPO_SLUG}/releases/latest"
             releases_path = f"/{REPO_SLUG}/releases"
@@ -99,7 +106,11 @@ def _start_release_server(
             download_prefix = f"/{REPO_SLUG}/releases/download/"
 
             if path == api_releases_path:
-                body = json.dumps([{"tag_name": tag} for tag in release_tags]).encode(
+                page = int(query.get("page", ["1"])[0])
+                page_tags = (
+                    release_pages[page - 1] if page <= len(release_pages) else []
+                )
+                body = json.dumps([{"tag_name": tag} for tag in page_tags]).encode(
                     "utf-8"
                 )
                 self.send_response(200)
@@ -240,6 +251,56 @@ def test_install_script_installs_latest_memories_release_when_repo_has_newer_unr
         tmp_path,
         latest_tag=unrelated_tag,
         release_tags=[unrelated_tag, latest_memories_tag, older_memories_tag],
+    )
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir)],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    installed_binary = bin_dir / "memories"
+
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert installed_binary.read_text(encoding="utf-8") == latest_binary
+    assert installed_binary.read_text(encoding="utf-8") != older_binary
+
+
+def test_install_script_finds_latest_memories_release_on_later_release_page(
+    tmp_path: Path,
+) -> None:
+    latest_memories_tag = f"{TAG_PREFIX}0.2.0"
+    older_memories_tag = f"{TAG_PREFIX}0.1.0"
+    unrelated_tags = [f"other-tool-v1.{index}.0" for index in range(101)]
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+    latest_binary = "#!/bin/sh\nprintf 'page-two-latest\n'\n"
+    older_binary = "#!/bin/sh\nprintf 'page-two-older\n'\n"
+
+    _write_release_files(
+        tmp_path,
+        tag=latest_memories_tag,
+        platform=platform,
+        binary_text=latest_binary,
+    )
+    _write_release_files(
+        tmp_path,
+        tag=older_memories_tag,
+        platform=platform,
+        binary_text=older_binary,
+    )
+    base_url, server, thread = _start_release_server(
+        tmp_path,
+        latest_tag=unrelated_tags[0],
+        release_pages=[
+            unrelated_tags[:100],
+            [unrelated_tags[100], latest_memories_tag, older_memories_tag],
+        ],
     )
 
     try:

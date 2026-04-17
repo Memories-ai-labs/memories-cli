@@ -104,31 +104,43 @@ resolve_release_api_base_url() {
 
 resolve_latest_tag() {
   api_base_url=$(resolve_release_api_base_url)
-  releases_api_url="${api_base_url}/repos/${REPO_SLUG}/releases?per_page=100"
+  page=1
 
-  if ! releases_response=$(curl -fsSL "$releases_api_url"); then
-    fail 'Failed to resolve latest release'
-  fi
+  while :; do
+    releases_api_url="${api_base_url}/repos/${REPO_SLUG}/releases?per_page=100&page=${page}"
 
-  release_tag=$(printf '%s\n' "$releases_response" | awk '
-    BEGIN {
-      RS = "[{}]"
-    }
+    if ! releases_response=$(curl -fsSL "$releases_api_url"); then
+      fail 'Failed to resolve latest release'
+    fi
 
-    match($0, /"tag_name"[[:space:]]*:[[:space:]]*"memories-cli-v[^"]+"/) {
-      tag = substr($0, RSTART, RLENGTH)
-      sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag)
-      sub(/".*/, "", tag)
-      print tag
-      exit
-    }
-  ')
+    release_tag=$(printf '%s\n' "$releases_response" | awk '
+      BEGIN {
+        RS = "[{}]"
+      }
 
-  if [ -z "$release_tag" ]; then
-    fail 'No published memories-cli releases exist yet'
-  fi
+      match($0, /"tag_name"[[:space:]]*:[[:space:]]*"memories-cli-v[^"]+"/) {
+        tag = substr($0, RSTART, RLENGTH)
+        sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag)
+        sub(/".*/, "", tag)
+        print tag
+        exit
+      }
+    ')
 
-  printf '%s\n' "$release_tag"
+    if [ -n "$release_tag" ]; then
+      printf '%s\n' "$release_tag"
+      return
+    fi
+
+    case "$releases_response" in
+      *'"tag_name"'*)
+        page=$((page + 1))
+        ;;
+      *)
+        fail 'No published memories-cli releases exist yet'
+        ;;
+    esac
+  done
 }
 
 ensure_release_tag_exists() {
