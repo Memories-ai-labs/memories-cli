@@ -91,31 +91,42 @@ normalize_tag() {
   esac
 }
 
-resolve_latest_tag() {
-  latest_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases/latest"
-
-  if ! final_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$latest_url"); then
-    fail 'Failed to resolve latest release'
-  fi
-
-  final_url=${final_url%/}
-  releases_url="${GITHUB_BASE_URL%/}/${REPO_SLUG}/releases"
-  if [ "$final_url" = "$releases_url" ]; then
-    fail 'No published memories-cli releases exist yet'
-  fi
-
-  release_tag=${final_url##*/}
-  if [ -z "$release_tag" ]; then
-    fail 'Failed to resolve latest release'
-  fi
-
-  case "$release_tag" in
-    memories-cli-v*)
+resolve_release_api_base_url() {
+  case "${GITHUB_BASE_URL%/}" in
+    https://github.com)
+      printf '%s\n' 'https://api.github.com'
       ;;
     *)
-      fail "latest release did not resolve to a memories-cli tag: ${final_url}"
+      printf '%s\n' "${GITHUB_BASE_URL%/}"
       ;;
   esac
+}
+
+resolve_latest_tag() {
+  api_base_url=$(resolve_release_api_base_url)
+  releases_api_url="${api_base_url}/repos/${REPO_SLUG}/releases?per_page=100"
+
+  if ! releases_response=$(curl -fsSL "$releases_api_url"); then
+    fail 'Failed to resolve latest release'
+  fi
+
+  release_tag=$(printf '%s\n' "$releases_response" | awk '
+    BEGIN {
+      RS = "[{}]"
+    }
+
+    match($0, /"tag_name"[[:space:]]*:[[:space:]]*"memories-cli-v[^"]+"/) {
+      tag = substr($0, RSTART, RLENGTH)
+      sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag)
+      sub(/".*/, "", tag)
+      print tag
+      exit
+    }
+  ')
+
+  if [ -z "$release_tag" ]; then
+    fail 'No published memories-cli releases exist yet'
+  fi
 
   printf '%s\n' "$release_tag"
 }

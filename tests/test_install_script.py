@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import http.server
+import json
 import os
 import subprocess
 import tarfile
@@ -79,17 +80,34 @@ def _start_release_server(
     root: Path,
     *,
     latest_tag: str,
+    release_tags: list[str] | None = None,
     tag_status_codes: dict[str, int] | None = None,
 ) -> tuple[str, http.server.ThreadingHTTPServer, threading.Thread]:
+    release_tags = (
+        [] if release_tags is None and latest_tag == "releases" else release_tags
+    )
+    release_tags = release_tags or [latest_tag]
     tag_status_codes = tag_status_codes or {}
 
     class ReleaseHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
+            api_releases_path = f"/repos/{REPO_SLUG}/releases"
             latest_path = f"/{REPO_SLUG}/releases/latest"
             releases_path = f"/{REPO_SLUG}/releases"
             tag_prefix = f"/{REPO_SLUG}/releases/tag/"
             download_prefix = f"/{REPO_SLUG}/releases/download/"
+
+            if path == api_releases_path:
+                body = json.dumps([{"tag_name": tag} for tag in release_tags]).encode(
+                    "utf-8"
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
 
             if path == latest_path:
                 redirect_path = (
@@ -195,20 +213,51 @@ def test_install_script_installs_latest_release_to_custom_bin_dir(
     assert help_result.stdout.strip() == "fixture-help"
 
 
-def test_install_script_rejects_non_memories_latest_release_tag(tmp_path: Path) -> None:
-    latest_tag = "other-tool-v1.2.3"
-    base_url, server, thread = _start_release_server(tmp_path, latest_tag=latest_tag)
+def test_install_script_installs_latest_memories_release_when_repo_has_newer_unrelated_release(
+    tmp_path: Path,
+) -> None:
+    latest_memories_tag = f"{TAG_PREFIX}0.2.0"
+    older_memories_tag = f"{TAG_PREFIX}0.1.0"
+    unrelated_tag = "other-tool-v1.2.3"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+    latest_binary = "#!/bin/sh\nprintf 'latest-memories\n'\n"
+    older_binary = "#!/bin/sh\nprintf 'older-memories\n'\n"
+
+    _write_release_files(
+        tmp_path,
+        tag=latest_memories_tag,
+        platform=platform,
+        binary_text=latest_binary,
+    )
+    _write_release_files(
+        tmp_path,
+        tag=older_memories_tag,
+        platform=platform,
+        binary_text=older_binary,
+    )
+    base_url, server, thread = _start_release_server(
+        tmp_path,
+        latest_tag=unrelated_tag,
+        release_tags=[unrelated_tag, latest_memories_tag, older_memories_tag],
+    )
 
     try:
-        result = _run_installer(tmp_path, base_url=base_url)
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir)],
+        )
     finally:
         server.shutdown()
         thread.join()
         server.server_close()
 
-    assert result.returncode == 1
-    assert "latest release did not resolve to a memories-cli tag" in result.stderr
-    assert "Failed to download" not in result.stderr
+    installed_binary = bin_dir / "memories"
+
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert installed_binary.read_text(encoding="utf-8") == latest_binary
+    assert installed_binary.read_text(encoding="utf-8") != older_binary
 
 
 def test_install_script_rejects_checksum_mismatch(tmp_path: Path) -> None:
@@ -323,7 +372,11 @@ def test_install_script_fails_when_requested_version_does_not_exist(
 def test_install_script_fails_when_no_release_has_been_published(
     tmp_path: Path,
 ) -> None:
-    base_url, server, thread = _start_release_server(tmp_path, latest_tag="releases")
+    base_url, server, thread = _start_release_server(
+        tmp_path,
+        latest_tag="other-tool-v1.2.3",
+        release_tags=["other-tool-v1.2.3"],
+    )
 
     try:
         result = _run_installer(tmp_path, base_url=base_url)
