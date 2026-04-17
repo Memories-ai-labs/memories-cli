@@ -22,6 +22,10 @@ REPO_SLUG = "Memories-ai-labs/luci-oc-skills"
 FIXTURE_BINARY = "#!/bin/sh\nprintf 'fixture-help\\n'\n"
 
 
+def _release_entry(tag: str, *, prerelease: bool = False) -> dict[str, object]:
+    return {"tag_name": tag, "prerelease": prerelease}
+
+
 def _run_installer(
     tmp_path: Path,
     *,
@@ -85,12 +89,22 @@ def _start_release_server(
     release_pages: list[list[str]] | None = None,
     tag_status_codes: dict[str, int] | None = None,
 ) -> tuple[str, http.server.ThreadingHTTPServer, threading.Thread]:
+    def normalize_entry(entry: str | dict[str, object]) -> dict[str, object]:
+        if isinstance(entry, str):
+            return _release_entry(entry)
+
+        return {"prerelease": False, **entry}
+
     if release_pages is None:
         release_tags = (
             [] if release_tags is None and latest_tag == "releases" else release_tags
         )
         release_tags = release_tags or [latest_tag]
-        release_pages = [release_tags]
+        release_pages = [[normalize_entry(tag) for tag in release_tags]]
+    else:
+        release_pages = [
+            [normalize_entry(entry) for entry in page] for page in release_pages
+        ]
 
     tag_status_codes = tag_status_codes or {}
 
@@ -110,9 +124,7 @@ def _start_release_server(
                 page_tags = (
                     release_pages[page - 1] if page <= len(release_pages) else []
                 )
-                body = json.dumps([{"tag_name": tag} for tag in page_tags]).encode(
-                    "utf-8"
-                )
+                body = json.dumps(page_tags).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -319,6 +331,67 @@ def test_install_script_finds_latest_memories_release_on_later_release_page(
     assert result.returncode == 0, result.stderr or result.stdout
     assert installed_binary.read_text(encoding="utf-8") == latest_binary
     assert installed_binary.read_text(encoding="utf-8") != older_binary
+
+
+def test_install_script_skips_newer_memories_prerelease_for_default_install(
+    tmp_path: Path,
+) -> None:
+    prerelease_tag = f"{TAG_PREFIX}0.3.0-beta.1"
+    latest_stable_tag = f"{TAG_PREFIX}0.2.0"
+    older_stable_tag = f"{TAG_PREFIX}0.1.0"
+    platform = "linux-x64"
+    bin_dir = tmp_path / "bin"
+    prerelease_binary = "#!/bin/sh\nprintf 'prerelease-build\n'\n"
+    latest_stable_binary = "#!/bin/sh\nprintf 'stable-build\n'\n"
+    older_stable_binary = "#!/bin/sh\nprintf 'older-stable\n'\n"
+
+    _write_release_files(
+        tmp_path,
+        tag=prerelease_tag,
+        platform=platform,
+        binary_text=prerelease_binary,
+    )
+    _write_release_files(
+        tmp_path,
+        tag=latest_stable_tag,
+        platform=platform,
+        binary_text=latest_stable_binary,
+    )
+    _write_release_files(
+        tmp_path,
+        tag=older_stable_tag,
+        platform=platform,
+        binary_text=older_stable_binary,
+    )
+    base_url, server, thread = _start_release_server(
+        tmp_path,
+        latest_tag=prerelease_tag,
+        release_pages=[
+            [
+                _release_entry(prerelease_tag, prerelease=True),
+                _release_entry(latest_stable_tag),
+                _release_entry(older_stable_tag),
+            ]
+        ],
+    )
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            args=["--bin-dir", str(bin_dir)],
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    installed_binary = bin_dir / "memories"
+
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert installed_binary.read_text(encoding="utf-8") == latest_stable_binary
+    assert installed_binary.read_text(encoding="utf-8") != prerelease_binary
+    assert installed_binary.read_text(encoding="utf-8") != older_stable_binary
 
 
 def test_install_script_rejects_checksum_mismatch(tmp_path: Path) -> None:

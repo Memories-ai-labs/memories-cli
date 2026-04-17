@@ -118,6 +118,10 @@ resolve_latest_tag() {
         RS = "[{}]"
       }
 
+      /"prerelease"[[:space:]]*:[[:space:]]*true/ {
+        next
+      }
+
       match($0, /"tag_name"[[:space:]]*:[[:space:]]*"memories-cli-v[^"]+"/) {
         tag = substr($0, RSTART, RLENGTH)
         sub(/.*"tag_name"[[:space:]]*:[[:space:]]*"/, "", tag)
