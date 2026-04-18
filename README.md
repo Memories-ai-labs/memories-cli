@@ -32,7 +32,7 @@ Examples:
 
 ```sh
 (tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp"; status=$?; rm -f "$tmp"; exit $status)
-(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp" --version 0.1.0; status=$?; rm -f "$tmp"; exit $status)
+(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp" --version 0.1.1; status=$?; rm -f "$tmp"; exit $status)
 (tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp" --bin-dir ~/.local/bin --force; status=$?; rm -f "$tmp"; exit $status)
 ```
 
