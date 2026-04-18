@@ -57,7 +57,6 @@ def test_build_release_context_accepts_matching_release_tag_and_platform() -> No
     assert context.archive_root == f"memories-v{pyproject_version}-darwin-arm64"
     assert context.platform_display_name == "macOS Apple Silicon (macOS 13+)"
     assert context.runtime_contract == "macOS 13+ on Apple Silicon"
-    assert context.signing_required is True
 
 
 def test_build_release_context_rejects_version_mismatch() -> None:
@@ -84,15 +83,20 @@ def test_build_release_context_rejects_unknown_platform() -> None:
     assert "Unsupported release platform" in excinfo.value.message
 
 
-def test_render_archive_readme_for_darwin_x64_mentions_key_help_and_signing() -> None:
+def test_render_archive_readme_for_darwin_x64_mentions_key_help_and_gatekeeper_note() -> (
+    None
+):
     readme = render_archive_readme("darwin-x64")
 
     assert "Set `MEMORIES_API_KEY`" in readme
     assert "Run `./memories --help`" in readme
-    assert "Public macOS release artifacts are signed and notarized" in readme
+    assert (
+        "Public macOS release artifacts may be signed and notarized when Apple credentials are configured"
+        in readme
+    )
     assert "same CLI" in readme
     assert "Python package is the source of truth" in readme
-    assert "unsigned macOS artifacts are for internal validation only" in readme
+    assert "manual approval in Gatekeeper" in readme
 
 
 def test_render_archive_readme_for_linux_x64_mentions_glibc_and_ubuntu() -> None:

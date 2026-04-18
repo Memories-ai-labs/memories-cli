@@ -24,6 +24,8 @@ The curl installer is the primary external install path. It downloads the matchi
 
 The installer requires published `memories-cli-v*` GitHub releases and will fail clearly if no release has been published yet.
 
+On macOS, public release binaries may be unsigned when Apple signing credentials are not configured for that tagged release. In that case the first launch may require manual approval in Gatekeeper.
+
 These one-line commands fetch the installer into a temporary file first so a failed `curl` exits clearly before `sh` runs.
 
 Examples:
@@ -50,7 +52,7 @@ Runtime contract:
 - `darwin-x64`: macOS 13+ on Intel
 - `linux-x64`: x86_64 Linux with `glibc >= 2.35`, validated on Ubuntu 22.04
 
-Public macOS release artifacts are signed and notarized. Unsigned macOS artifacts are for internal dry runs only.
+Public macOS release artifacts may be unsigned when Apple signing credentials are not configured. In that case macOS may require manual approval in Gatekeeper before first run.
 
 Quick start:
 

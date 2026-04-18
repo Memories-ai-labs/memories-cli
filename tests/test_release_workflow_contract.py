@@ -23,6 +23,7 @@ def test_memories_cli_release_workflow_contains_distribution_contract() -> None:
         "tools/memories-cli/scripts/build_binary.py",
         "tools/memories-cli/scripts/smoke_test_binary.py",
         "tools/memories-cli/scripts/package_release.py",
+        "publishing unsigned macOS binary",
         "xcrun notarytool submit",
         "sha256sums.txt",
         "gh release create",
@@ -32,6 +33,7 @@ def test_memories_cli_release_workflow_contains_distribution_contract() -> None:
         assert fragment in workflow_text
 
     assert "xcrun stapler staple" not in workflow_text
+    assert "Missing required secret:" not in workflow_text
     assert "spctl --assess --type execute" in workflow_text
     assert (
         'gh release upload "${GITHUB_REF_NAME}" publish/*.tar.gz publish/sha256sums.txt --clobber'

@@ -12,17 +12,14 @@ _SUPPORTED_PLATFORMS = {
     "darwin-arm64": {
         "display_name": "macOS Apple Silicon (macOS 13+)",
         "runtime_contract": "macOS 13+ on Apple Silicon",
-        "signing_required": True,
     },
     "darwin-x64": {
         "display_name": "macOS Intel (macOS 13+)",
         "runtime_contract": "macOS 13+ on Intel",
-        "signing_required": True,
     },
     "linux-x64": {
         "display_name": "Linux x86_64 (`glibc >= 2.35`)",
         "runtime_contract": "x86_64 Linux with `glibc >= 2.35`, validated on Ubuntu 22.04",
-        "signing_required": False,
     },
 }
 
@@ -36,10 +33,9 @@ class ReleaseContext:
     archive_root: str
     platform_display_name: str
     runtime_contract: str
-    signing_required: bool
 
 
-def _platform_metadata(platform: str) -> dict[str, str | bool]:
+def _platform_metadata(platform: str) -> dict[str, str]:
     platform_metadata = _SUPPORTED_PLATFORMS.get(platform)
     if platform_metadata is None:
         raise CliError(
@@ -95,7 +91,6 @@ def build_release_context(
         archive_root=archive_root,
         platform_display_name=platform_metadata["display_name"],
         runtime_contract=platform_metadata["runtime_contract"],
-        signing_required=bool(platform_metadata["signing_required"]),
     )
 
 
@@ -105,10 +100,10 @@ def render_archive_readme(platform: str) -> str:
         pyproject_version="0.0.0",
         platform=platform,
     )
-    if context.signing_required:
+    if context.platform.startswith("darwin"):
         platform_notes = [
-            "Public macOS release artifacts are signed and notarized.",
-            "Any unsigned macOS artifacts are for internal validation only.",
+            "Public macOS release artifacts may be signed and notarized when Apple credentials are configured.",
+            "If this archive is unsigned, macOS may require manual approval in Gatekeeper before first run.",
         ]
     else:
         platform_notes = [

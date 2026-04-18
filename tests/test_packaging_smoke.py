@@ -72,7 +72,8 @@ def test_readme_documents_external_install_lanes() -> None:
     assert "macOS 13+" in readme
     assert "glibc >= 2.35" in readme
     assert "./memories --help" in readme
-    assert "signed and notarized" in readme
+    assert "may be unsigned" in readme
+    assert "Gatekeeper" in readme
 
 
 def test_readme_install_command_creates_memories_and_pytest_entrypoints(
