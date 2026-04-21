@@ -35,6 +35,7 @@ def test_memories_cli_release_workflow_contains_distribution_contract() -> None:
     assert "xcrun stapler staple" not in workflow_text
     assert "macos-13" not in workflow_text
     assert "Missing required secret:" not in workflow_text
+    assert workflow_text.count("uses: actions/checkout@v4") >= 2
     assert "spctl --assess --type execute" in workflow_text
     assert (
         'gh release upload "${GITHUB_REF_NAME}" publish/*.tar.gz publish/sha256sums.txt --clobber'
