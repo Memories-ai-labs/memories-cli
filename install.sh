@@ -63,13 +63,13 @@ detect_platform() {
       printf '%s\n' 'darwin-arm64'
       ;;
     Darwin:x86_64)
-      printf '%s\n' 'darwin-x64'
+      fail 'Public Intel macOS release archives are temporarily unavailable; use the source install lane for now'
       ;;
     Linux:x86_64)
       printf '%s\n' 'linux-x64'
       ;;
     *)
-      fail 'Supported targets: darwin-arm64, darwin-x64, linux-x64'
+      fail 'Supported targets: darwin-arm64, linux-x64'
       ;;
   esac
 }

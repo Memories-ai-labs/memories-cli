@@ -620,7 +620,33 @@ def test_install_script_rejects_unsupported_platform(tmp_path: Path) -> None:
         server.server_close()
 
     assert result.returncode != 0
-    assert "Supported targets: darwin-arm64, darwin-x64, linux-x64" in result.stderr
+    assert "Supported targets: darwin-arm64, linux-x64" in result.stderr
+
+
+def test_install_script_fails_clearly_for_intel_macos(tmp_path: Path) -> None:
+    base_url, server, thread = _start_release_server(
+        tmp_path, latest_tag=f"{TAG_PREFIX}0.1.0"
+    )
+
+    try:
+        result = _run_installer(
+            tmp_path,
+            base_url=base_url,
+            extra_env={
+                "MEMORIES_INSTALL_UNAME_S": "Darwin",
+                "MEMORIES_INSTALL_UNAME_M": "x86_64",
+            },
+        )
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+    assert result.returncode != 0
+    assert (
+        "Public Intel macOS release archives are temporarily unavailable"
+        in result.stderr
+    )
 
 
 def test_install_script_fails_when_requested_version_does_not_exist(

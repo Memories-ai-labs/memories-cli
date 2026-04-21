@@ -66,8 +66,8 @@ def test_readme_documents_external_install_lanes() -> None:
     assert "Download `sha256sums.txt` and verify the archive against it." in readme
     assert "GitHub Releases" in readme
     assert "memories-v<version>-darwin-arm64.tar.gz" in readme
-    assert "memories-v<version>-darwin-x64.tar.gz" in readme
     assert "memories-v<version>-linux-x64.tar.gz" in readme
+    assert "Intel macOS users should use the source install lane for now." in readme
     assert "MEMORIES_API_KEY" in readme
     assert "macOS 13+" in readme
     assert "glibc >= 2.35" in readme

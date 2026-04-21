@@ -26,6 +26,8 @@ The installer requires published `memories-cli-v*` GitHub releases and will fail
 
 On macOS, public release binaries may be unsigned when Apple signing credentials are not configured for that tagged release. In that case the first launch may require manual approval in Gatekeeper.
 
+Standard public tags currently publish `darwin-arm64` and `linux-x64` archives. Intel macOS users should use the source install lane for now.
+
 These one-line commands fetch the installer into a temporary file first so a failed `curl` exits clearly before `sh` runs.
 
 Examples:
@@ -43,16 +45,16 @@ Use this manual fallback lane if you do not want the curl installer and prefer `
 Archive name patterns:
 
 - `memories-v<version>-darwin-arm64.tar.gz`
-- `memories-v<version>-darwin-x64.tar.gz`
 - `memories-v<version>-linux-x64.tar.gz`
 
 Runtime contract:
 
 - `darwin-arm64`: macOS 13+ on Apple Silicon
-- `darwin-x64`: macOS 13+ on Intel
 - `linux-x64`: x86_64 Linux with `glibc >= 2.35`, validated on Ubuntu 22.04
 
 Public macOS release artifacts may be unsigned when Apple signing credentials are not configured. In that case macOS may require manual approval in Gatekeeper before first run.
+
+Intel macOS public archives are temporarily unavailable on standard public tags because GitHub-hosted Intel macOS runner availability has been unreliable. Use the source install lane if you need to dogfood on Intel macOS.
 
 Quick start:
 
