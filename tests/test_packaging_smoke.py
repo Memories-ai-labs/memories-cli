@@ -46,7 +46,7 @@ def test_readme_documents_external_install_lanes() -> None:
     assert (
         '(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/'
         "Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh "
-        '-o "$tmp" && sh "$tmp" --version 0.1.1; status=$?; rm -f "$tmp"; '
+        '-o "$tmp" && sh "$tmp" --version 0.1.2; status=$?; rm -f "$tmp"; '
         "exit $status)"
     ) in readme
     assert (
