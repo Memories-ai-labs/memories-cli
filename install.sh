@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-REPO_SLUG="${MEMORIES_INSTALL_REPO:-Memories-ai-labs/luci-oc-skills}"
+REPO_SLUG="${MEMORIES_INSTALL_REPO:-Memories-ai-labs/memories-cli}"
 GITHUB_BASE_URL="${MEMORIES_INSTALL_GITHUB_BASE_URL:-https://github.com}"
 BIN_DIR=''
 TMP_DIR=''

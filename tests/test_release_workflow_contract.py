@@ -5,7 +5,7 @@ from pathlib import Path
 
 def test_memories_cli_release_workflow_contains_distribution_contract() -> None:
     workflow_path = (
-        Path(__file__).resolve().parents[3]
+        Path(__file__).resolve().parents[1]
         / ".github"
         / "workflows"
         / "memories-cli-release.yml"
@@ -18,10 +18,11 @@ def test_memories_cli_release_workflow_contains_distribution_contract() -> None:
         "macos-14",
         "ubuntu-22.04",
         'MACOSX_DEPLOYMENT_TARGET: "13.0"',
-        "python -m pytest tools/memories-cli/tests -q",
-        "tools/memories-cli/scripts/build_binary.py",
-        "tools/memories-cli/scripts/smoke_test_binary.py",
-        "tools/memories-cli/scripts/package_release.py",
+        'python -m pip install -e ".[dev,release]"',
+        "python -m pytest tests -q",
+        "scripts/build_binary.py",
+        "scripts/smoke_test_binary.py",
+        "scripts/package_release.py",
         "Intel macOS archive is not attached on standard public tags.",
         "publishing unsigned macOS binary",
         "xcrun notarytool submit",

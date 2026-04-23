@@ -13,7 +13,7 @@ From the repo root, create and activate a virtualenv first. This avoids macOS/Ho
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install -e "tools/memories-cli[dev]"
+python3 -m pip install -e ".[dev]"
 ```
 
 This is the supported lane for contributors and internal development. The editable install provides the `memories` entrypoint plus developer tools such as `pytest`.
@@ -33,9 +33,9 @@ These one-line commands fetch the installer into a temporary file first so a fai
 Examples:
 
 ```sh
-(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp"; status=$?; rm -f "$tmp"; exit $status)
-(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp" --version 0.1.3; status=$?; rm -f "$tmp"; exit $status)
-(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh -o "$tmp" && sh "$tmp" --bin-dir ~/.local/bin --force; status=$?; rm -f "$tmp"; exit $status)
+(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/memories-cli/main/install.sh -o "$tmp" && sh "$tmp"; status=$?; rm -f "$tmp"; exit $status)
+(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/memories-cli/main/install.sh -o "$tmp" && sh "$tmp" --version 0.1.3; status=$?; rm -f "$tmp"; exit $status)
+(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/memories-cli/main/install.sh -o "$tmp" && sh "$tmp" --bin-dir ~/.local/bin --force; status=$?; rm -f "$tmp"; exit $status)
 ```
 
 ### Lane 3: Manual Install From GitHub Releases
@@ -71,7 +71,7 @@ Moving the binary onto `PATH` is optional. Direct execution from the unpacked di
 For source installs, with the virtualenv still active, run:
 
 ```sh
-python3 -m pytest tools/memories-cli/tests -q
+python3 -m pytest tests -q
 ```
 
 ## Configuration

@@ -18,7 +18,7 @@ from memories_cli.release_helpers import (
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 INSTALL_SCRIPT = PACKAGE_ROOT / "install.sh"
-REPO_SLUG = "Memories-ai-labs/luci-oc-skills"
+REPO_SLUG = "Memories-ai-labs/memories-cli"
 FIXTURE_BINARY = "#!/bin/sh\nprintf 'fixture-help\\n'\n"
 
 

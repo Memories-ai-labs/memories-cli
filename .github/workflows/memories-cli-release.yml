@@ -1,0 +1,222 @@
+name: memories-cli-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag in the form memories-cli-vX.Y.Z
+        required: true
+        type: string
+  push:
+    tags:
+      - memories-cli-v*
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build-${{ matrix.platform }}
+    runs-on: ${{ matrix.runs_on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: darwin-arm64
+            runs_on: macos-14
+            sign_macos: true
+          - platform: linux-x64
+            runs_on: ubuntu-22.04
+            sign_macos: false
+    env:
+      PYTHONUNBUFFERED: "1"
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve release tag and version
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            release_tag="${GITHUB_REF_NAME}"
+          else
+            release_tag="${{ inputs.release_tag }}"
+          fi
+          version="${release_tag#memories-cli-v}"
+          if [[ -z "${version}" || "${version}" == "${release_tag}" ]]; then
+            echo "Expected tag in form memories-cli-vX.Y.Z" >&2
+            exit 1
+          fi
+          echo "release_tag=${release_tag}" >> "${GITHUB_OUTPUT}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install package and release tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,release]"
+
+      - name: Run memories-cli tests
+        shell: bash
+        run: python -m pytest tests -q
+
+      - name: Build standalone binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/build_binary.py \
+            --dist-dir "dist/pyinstaller/${{ matrix.platform }}" \
+            --work-dir "build/pyinstaller/${{ matrix.platform }}"
+
+      - name: Smoke test standalone binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/smoke_test_binary.py \
+            --binary "dist/pyinstaller/${{ matrix.platform }}/memories"
+
+      - name: Resolve macOS signing mode
+        id: signing
+        if: github.event_name == 'push' && matrix.sign_macos
+        shell: bash
+        env:
+          APPLE_CERT_BASE64: ${{ secrets.MEMORIES_CLI_APPLE_CERT_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.MEMORIES_CLI_APPLE_CERT_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.MEMORIES_CLI_APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.MEMORIES_CLI_APPLE_TEAM_ID }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.MEMORIES_CLI_APPLE_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.MEMORIES_CLI_APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          signing_enabled=true
+          for name in APPLE_CERT_BASE64 APPLE_CERT_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID APPLE_NOTARY_APPLE_ID APPLE_NOTARY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              signing_enabled=false
+            fi
+          done
+          echo "enabled=${signing_enabled}" >> "${GITHUB_OUTPUT}"
+          if [[ "${signing_enabled}" == "true" ]]; then
+            echo "Apple signing credentials detected; macOS binary will be signed and notarized."
+          else
+            echo "Apple signing credentials are not configured; publishing unsigned macOS binary."
+          fi
+
+      - name: Sign and notarize macOS binary
+        if: github.event_name == 'push' && matrix.sign_macos && steps.signing.outputs.enabled == 'true'
+        shell: bash
+        env:
+          APPLE_CERT_BASE64: ${{ secrets.MEMORIES_CLI_APPLE_CERT_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.MEMORIES_CLI_APPLE_CERT_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.MEMORIES_CLI_APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.MEMORIES_CLI_APPLE_TEAM_ID }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.MEMORIES_CLI_APPLE_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.MEMORIES_CLI_APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          binary="dist/pyinstaller/${{ matrix.platform }}/memories"
+          cert_path="${RUNNER_TEMP}/memories-cli-signing.p12"
+          keychain_path="${RUNNER_TEMP}/memories-cli-signing.keychain-db"
+          notary_zip="${RUNNER_TEMP}/memories-cli-${{ matrix.platform }}.zip"
+          printf '%s' "${APPLE_CERT_BASE64}" | base64 --decode > "${cert_path}"
+          security create-keychain -p "${APPLE_CERT_PASSWORD}" "${keychain_path}"
+          security set-keychain-settings -lut 21600 "${keychain_path}"
+          security unlock-keychain -p "${APPLE_CERT_PASSWORD}" "${keychain_path}"
+          security import "${cert_path}" -k "${keychain_path}" -P "${APPLE_CERT_PASSWORD}" -T /usr/bin/codesign -T /usr/bin/security
+          security list-keychains -d user -s "${keychain_path}" login.keychain-db
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${APPLE_CERT_PASSWORD}" "${keychain_path}"
+          codesign --force --options runtime --timestamp --sign "${APPLE_SIGNING_IDENTITY}" "${binary}"
+          ditto -c -k --keepParent "${binary}" "${notary_zip}"
+          xcrun notarytool submit "${notary_zip}" --apple-id "${APPLE_NOTARY_APPLE_ID}" --password "${APPLE_NOTARY_PASSWORD}" --team-id "${APPLE_TEAM_ID}" --wait
+          spctl --assess --type execute --verbose=4 "${binary}"
+
+      - name: Package release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/package_release.py \
+            --binary "dist/pyinstaller/${{ matrix.platform }}/memories" \
+            --release-tag "${{ steps.release.outputs.release_tag }}" \
+            --platform "${{ matrix.platform }}" \
+            --output-dir "dist/release/${{ matrix.platform }}"
+
+      - name: Upload packaged archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: memories-cli-${{ matrix.platform }}
+          path: dist/release/${{ matrix.platform }}/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download packaged archives
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Flatten release assets into publish directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p publish
+          find artifacts -type f -name '*.tar.gz' -exec mv {} publish/ \;
+          ls -1 publish
+
+      - name: Generate sha256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd publish && shasum -a 256 *.tar.gz > sha256sums.txt)
+
+      - name: Write release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat <<'EOF' > publish/release-notes.md
+          ## Downloads
+          - macOS Apple Silicon and Linux x64 archives are attached for public tags.
+          - Intel macOS archive is not attached on standard public tags.
+          - Intel macOS users should use the source install lane for now.
+          - When Apple signing credentials are configured, macOS archives are signed and notarized.
+          - Otherwise macOS archives are published unsigned and may require manual approval in Gatekeeper before first run.
+          - Linux x64 archive is built on Ubuntu 22.04 and targets glibc >= 2.35.
+          - Verify downloaded assets with `sha256sums.txt`.
+
+          ## Quick start
+          - Download the archive for your platform and extract it.
+          - Run `./memories --help` to confirm the binary starts.
+          - Set `MEMORIES_API_KEY` before making API requests.
+
+          ## Support boundaries
+          - Public macOS binaries target macOS 13+.
+          - Linux binaries are validated on Ubuntu 22.04.
+          - The Python package remains the source of truth for the CLI and release process.
+          EOF
+
+      - name: Create or update GitHub release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" publish/*.tar.gz publish/sha256sums.txt --clobber
+            gh release edit "${GITHUB_REF_NAME}" --notes-file publish/release-notes.md
+          else
+            gh release create "${GITHUB_REF_NAME}" publish/*.tar.gz publish/sha256sums.txt --notes-file publish/release-notes.md --title "${GITHUB_REF_NAME}"
+          fi

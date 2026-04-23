@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-REPO_ROOT = PACKAGE_ROOT.parents[1]
+REPO_ROOT = PACKAGE_ROOT
 README_PATH = PACKAGE_ROOT / "README.md"
 
 
@@ -20,7 +20,7 @@ def test_readme_documents_developer_install_commands() -> None:
 
     assert "python3 -m venv .venv" in readme
     assert "source .venv/bin/activate" in readme
-    assert 'python3 -m pip install -e "tools/memories-cli[dev]"' in readme
+    assert 'python3 -m pip install -e ".[dev]"' in readme
 
 
 def test_readme_documents_install_lane_order() -> None:
@@ -40,24 +40,24 @@ def test_readme_documents_external_install_lanes() -> None:
     assert "The curl installer is the primary external install path." in readme
     assert (
         '(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/'
-        "Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh "
+        "Memories-ai-labs/memories-cli/main/install.sh "
         '-o "$tmp" && sh "$tmp"; status=$?; rm -f "$tmp"; exit $status)'
     ) in readme
     assert (
         '(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/'
-        "Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh "
+        "Memories-ai-labs/memories-cli/main/install.sh "
         '-o "$tmp" && sh "$tmp" --version 0.1.3; status=$?; rm -f "$tmp"; '
         "exit $status)"
     ) in readme
     assert (
         '(tmp="$(mktemp)" && curl -fsSL https://raw.githubusercontent.com/'
-        "Memories-ai-labs/luci-oc-skills/main/tools/memories-cli/install.sh "
+        "Memories-ai-labs/memories-cli/main/install.sh "
         '-o "$tmp" && sh "$tmp" --bin-dir ~/.local/bin --force; status=$?; '
         'rm -f "$tmp"; exit $status)'
     ) in readme
     assert (
         "curl -fsSL https://raw.githubusercontent.com/Memories-ai-labs/"
-        "luci-oc-skills/main/tools/memories-cli/install.sh | sh"
+        "memories-cli/main/install.sh | sh"
     ) not in readme
     assert "published `memories-cli-v*` GitHub releases" in readme
     assert "### Lane 3: Manual Install From GitHub Releases" in readme
@@ -83,9 +83,7 @@ def test_readme_install_command_creates_memories_and_pytest_entrypoints(
     install_command = next(
         line.strip()
         for line in readme.splitlines()
-        if line.strip().startswith(
-            'python3 -m pip install -e "tools/memories-cli[dev]"'
-        )
+        if line.strip().startswith('python3 -m pip install -e ".[dev]"')
     )
     venv_dir = tmp_path / "packaging-venv"
     create_venv = subprocess.run(
