@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from typing import Any
 
@@ -493,6 +494,24 @@ def run_v2_upload_by_signed_url(
     )
 
 
+def _raise_download_json_error(response: dict[str, Any]) -> None:
+    body = response.get("body")
+    message = "Download returned JSON instead of binary content"
+    if isinstance(body, dict):
+        for field in ("message", "msg", "error"):
+            value = body.get(field)
+            if isinstance(value, str) and value:
+                message = value
+                break
+
+    details: dict[str, Any] = {"httpStatus": response.get("status")}
+    content_type = (response.get("headers") or {}).get("content-type")
+    if content_type is not None:
+        details["contentType"] = content_type
+
+    raise CliError("api_error", message, details=details)
+
+
 def run_v2_download_asset(
     *,
     asset_id: str,
@@ -508,6 +527,9 @@ def run_v2_download_asset(
         output_path=output_path,
         transport=transport,
     )
+    if response.get("body") is not None:
+        _raise_download_json_error(response)
+
     return _result_payload(
         command="download-asset",
         request={"assetId": asset_id, "outputPath": output_path},
@@ -536,6 +558,9 @@ def run_v2_download_by_bucket_blob(
         output_path=output_path,
         transport=transport,
     )
+    if response.get("body") is not None:
+        _raise_download_json_error(response)
+
     return _result_payload(
         command="download-by-bucket-blob",
         request={"bucket": bucket, "blob": blob, "outputPath": output_path},
@@ -836,14 +861,12 @@ def run_v2_chat_model(
     extra_file: str | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
-    import json as _json
-
     payload_messages: list[dict[str, Any]] | None = messages
     if payload_messages is None and messages_file is not None:
         path = Path(messages_file)
         try:
-            loaded = _json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, _json.JSONDecodeError) as exc:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
             raise CliError(
                 "validation_error",
                 f"Unable to read messages JSON at {path}",
@@ -860,8 +883,8 @@ def run_v2_chat_model(
     if payload_messages is None and extra_file is not None:
         path = Path(extra_file)
         try:
-            loaded = _json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, _json.JSONDecodeError) as exc:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
             raise CliError(
                 "validation_error",
                 f"Unable to read JSON body file at {path}",
@@ -907,13 +930,11 @@ def run_v2_stream_start(
     extra_file: str | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> dict[str, Any]:
-    import json as _json
-
     if extra_file is not None:
         path = Path(extra_file)
         try:
-            loaded = _json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, _json.JSONDecodeError) as exc:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
             raise CliError(
                 "validation_error",
                 f"Unable to read JSON body file at {path}",

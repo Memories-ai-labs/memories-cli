@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -897,10 +898,9 @@ def run_v1_upload_image(
         tags=tags,
     )
 
-    handles: list[Any] = []
-    try:
+    with ExitStack() as stack:
         try:
-            handles = [path.open("rb") for path in upload_paths]
+            handles = [stack.enter_context(path.open("rb")) for path in upload_paths]
         except OSError as exc:
             raise CliError(
                 "validation_error",
@@ -916,9 +916,6 @@ def run_v1_upload_image(
             files=_multipart_image_upload_fields(upload_paths, handles, fields),
             transport=transport,
         )
-    finally:
-        for handle in handles:
-            handle.close()
 
     body = response.get("body")
     return _result_payload(
@@ -927,6 +924,11 @@ def run_v1_upload_image(
             {
                 "filePaths": file_paths,
                 "uniqueId": unique_id,
+                "datetimeTaken": datetime_taken,
+                "cameraModel": camera_model,
+                "latitude": latitude,
+                "longitude": longitude,
+                "tags": tags,
             }
         ),
         normalized=normalize_v1_data_passthrough(body if isinstance(body, dict) else {}),
@@ -1124,6 +1126,11 @@ def run_v1_search(
                 "topK": top_k,
                 "filteringLevel": filtering_level,
                 "videoNos": video_nos if video_nos else None,
+                "tag": tag,
+                "cameraTag": camera_tag,
+                "datetimeTaken": datetime_taken,
+                "latitude": latitude,
+                "longitude": longitude,
             }
         ),
         normalized=normalize_v1_data_passthrough(body if isinstance(body, dict) else {}),
