@@ -92,15 +92,75 @@ memories v2 --help
 memories raw request --help
 ```
 
+## Command surface
+
+### v1 (Visual Search, `https://api.memories.ai/serve/api/v1`)
+
+Indexing — Private library:
+`upload-file`, `upload-url`, `upload-image`,
+`upload-platform-url`, `upload-creator`, `upload-hashtag`
+
+Indexing — Public library:
+`upload-platform-url-public`, `upload-creator-public`, `upload-hashtag-public`
+
+Library inspection:
+`list-videos`, `list-unique-ids`, `get-metadata`,
+`videos-by-task-id`, `video-transcription`, `audio-transcription`, `video-caption`
+
+Search — Private:
+`search`, `search-similar-images`, `search-clips-by-image`, `search-audio-transcripts`
+
+Search — Public:
+`search-public`, `search-public-similar-images`, `search-public-audio-transcripts`
+
+Download / delete:
+`download`, `download-by-bucket-blob`, `delete-videos`
+
+### v2 (Visual Intelligence, `https://mavi-backend.memories.ai/serve/api/v2`)
+
+Assets: `asset upload | upload-signed-url | upload-by-signed-url | download | download-by-bucket-blob | delete | metadata | extract-frames`
+
+Transcription: `transcribe {sync-audio,sync-speaker,async-audio,async-summary,async-video,async-speaker,async-multi-speaker}` plus `speech-to-text` (provider-routed: elevenlabs / whisper / etc.)
+
+Captions: `caption {image,video,video-frame-description}`, `summary video`
+
+Embeddings: `embeddings {image,text,video}`
+
+Multimodal chat: `model {gemini,gpt,nova,qwen} {image,video}`
+
+Social metadata: `social {metadata,transcript,mai-transcript}` — supports `youtube`, `tiktok`, `instagram`, `twitter`; `--channel` accepts `apify` / `rapid` / `memories.ai`
+
+Social scraping: `scraper {tiktok,youtube} {video-detail,comments,comment-replies}`
+
+Streams: `stream {audio,video-moderation,video-understanding} {start,stop}`
+
 ## Examples
 
-V1 upload:
+V1 upload from URL:
 
 ```sh
 memories v1 upload-url \
   --url https://example.com/demo.mp4 \
   --callback https://example.com/callback \
   --unique-id upload-123
+```
+
+V1 search (private library):
+
+```sh
+memories v1 search \
+  --search-param "red sports car" \
+  --search-type BY_CLIP \
+  --top-k 20
+```
+
+V1 search by image inside a single video:
+
+```sh
+memories v1 search-clips-by-image \
+  --file query.png \
+  --video-no VI568102998803353600 \
+  --prompt "the moment the goal is scored"
 ```
 
 V1 download:
@@ -111,20 +171,50 @@ memories v1 download \
   --output ./demo.mp4
 ```
 
-V2 transcription:
+V2 transcription (sync):
 
 ```sh
-memories v2 transcribe sync-audio \
-  --asset-id asset-123
+memories v2 transcribe sync-audio --asset-id asset-123
 ```
 
-V2 social:
+V2 social metadata across platforms:
 
 ```sh
 memories v2 social metadata \
-  --platform youtube \
-  --video-url https://youtube.com/watch?v=1 \
-  --channel memories.ai
+  --platform tiktok \
+  --video-url https://www.tiktok.com/@x/video/1 \
+  --channel apify
+```
+
+V2 scraper:
+
+```sh
+memories v2 scraper youtube comments \
+  --video-id dQw4w9WgXcQ
+```
+
+V2 embedding:
+
+```sh
+memories v2 embeddings text --text "the moment the goal is scored"
+```
+
+V2 multimodal chat (Gemini on a video asset):
+
+```sh
+memories v2 model gemini video \
+  --asset-id re_657929111888723968 \
+  --prompt "Summarize the key moments"
+```
+
+V2 live stream control:
+
+```sh
+memories v2 stream video-understanding start \
+  --stream-url rtmp://example/live \
+  --callback https://example.com/webhook
+
+memories v2 stream video-understanding stop --task-id T1
 ```
 
 Raw request:
@@ -137,12 +227,11 @@ memories raw request \
   --query video_no=VI568102998803353600
 ```
 
-`delete-videos` is destructive and requires explicit confirmation:
+`delete-videos` and `asset delete` are destructive and require explicit confirmation:
 
 ```sh
-memories v1 delete-videos \
-  --video-no VI568102998803353600 \
-  --yes
+memories v1 delete-videos --video-no VI568102998803353600 --yes
+memories v2 asset delete --asset-id A1 --yes
 ```
 
 ## JSON Contract
